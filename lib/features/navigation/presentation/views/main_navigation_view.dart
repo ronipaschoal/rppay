@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:pointer_interceptor/pointer_interceptor.dart';
 import 'package:webview_page/webview_page.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/web_view_constants.dart';
@@ -41,6 +42,8 @@ class _MainNavigationViewState extends State<MainNavigationView> {
   // Rotas usadas pelo CustomDrawer (0 = Início, 1 = Área Pix).
   static const _drawerRoutes = ['home', 'pix'];
 
+  bool _isDrawerOpen = false;
+
   @override
   Widget build(BuildContext context) {
     return BlocBuilder<NavigationCubit, NavigationState>(
@@ -66,6 +69,7 @@ class _MainNavigationViewState extends State<MainNavigationView> {
   Widget _buildNavigation(BuildContext context, NavigationSuccessState state) {
     return Scaffold(
       key: _scaffoldKey,
+      onDrawerChanged: (isOpen) => setState(() => _isDrawerOpen = isOpen),
       drawer: CustomDrawer(
         userName: state.user.name,
         accountDescription:
@@ -74,11 +78,23 @@ class _MainNavigationViewState extends State<MainNavigationView> {
           context.read<NavigationCubit>().selectPage(_drawerRoutes[index]);
         },
       ),
-      body: IndexedStack(
-        index: state.currentIndex,
+      body: Stack(
         children: [
-          for (final (index, menu) in state.menus.indexed)
-            _pageFor(menu, isSelected: index == state.currentIndex),
+          IndexedStack(
+            index: state.currentIndex,
+            children: [
+              for (final (index, menu) in state.menus.indexed)
+                _pageFor(menu, isSelected: index == state.currentIndex),
+            ],
+          ),
+          // No web, a webview é um <iframe> que recebe os cliques mesmo com o
+          // drawer desenhado por cima. Com o drawer aberto, esta camada
+          // devolve os cliques ao Flutter (drawer e scrim). Fora do web, o
+          // PointerInterceptor não faz nada.
+          if (_isDrawerOpen)
+            Positioned.fill(
+              child: PointerInterceptor(child: const SizedBox.expand()),
+            ),
         ],
       ),
       bottomNavigationBar: NavigationBar(
