@@ -278,9 +278,9 @@ claude mcp list
 
 ## 🌐 API and data
 
-The project currently runs **locally**, with no dependency on external services.
+The bottom navigation menus and the drawer items come from [`rppay_api`](https://github.com/ronipaschoal/rppay_api) (PHP + MySQL, at `https://api.rppay.ronipaschoal.com.br`) and are edited in the [`rppay_admin`](https://github.com/ronipaschoal/rppay_admin) web panel. To point the app at another API (e.g. a local one), run it with `--dart-define=API_BASE_URL=http://127.0.0.1:8000`. The user (`UserRepository`) and the home/pix data are still simulated locally.
 
-The bottom navigation menus come from a simulated API (`NavigationRepositoryImpl`). Each menu is a native page (`"type": "page"`, referenced by `route`), a webview (`"type": "webview"`, opened by [`webview_page`](https://github.com/ronipaschoal/webview_page) and restricted to `WebViewConstants.allowedHosts`) or the drawer (`"type": "drawer"`):
+`GET /menus`: each menu is a native page (`"type": "page"`, referenced by `route`), a webview (`"type": "webview"`, opened by [`webview_page`](https://github.com/ronipaschoal/webview_page) and restricted to `WebViewConstants.allowedHosts`) or the drawer (`"type": "drawer"`):
 
 ```json
 [
@@ -290,9 +290,18 @@ The bottom navigation menus come from a simulated API (`NavigationRepositoryImpl
 ]
 ```
 
-Webview urls may contain `{user.name}`, `{user.firstName}`, `{user.agency}` and `{user.account}` placeholders, which the app fills (url-encoded) with the logged-in user from `UserRepository` (the `user` feature, also a simulated API). A menu with an unknown placeholder is dropped.
+`GET /drawer-items`: each item is a clickable `item` (with an optional `#RRGGBB` color and an action: `tab`, `webview`, `external_link`, `snackbar` or `logout`), a `section` title or a `divider`:
 
-> TODO: define the API used and the backend communication strategy.
+```json
+[
+  {"kind": "item", "label": "Área Pix", "icon": "pix", "action": "tab", "actionValue": "pix"},
+  {"kind": "section", "label": "Conta"},
+  {"kind": "divider"},
+  {"kind": "item", "label": "Sair da conta", "icon": "logout", "color": "#D32F2F", "action": "logout"}
+]
+```
+
+Webview and external link urls may contain `{user.name}`, `{user.firstName}`, `{user.agency}` and `{user.account}` placeholders, which the app fills (url-encoded) with the logged-in user. A menu with an unknown placeholder is dropped. Items with an unknown `type`, `kind` or `action` are ignored, so the API can add new ones without breaking older app versions.
 
 > TODO: define a local persistence/cache strategy.
 

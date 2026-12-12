@@ -1,12 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:pointer_interceptor/pointer_interceptor.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_page/webview_page.dart';
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/constants/app_icons.dart';
 import '../../../../core/constants/web_view_constants.dart';
 import '../../../../core/widgets/custom_button.dart';
-import '../../../../core/widgets/custom_drawer.dart';
+import '../../../drawer/data/repositories/drawer_repository_impl.dart';
+import '../../../drawer/domain/entities/drawer_item_entity.dart';
+import '../../../drawer/presentation/cubits/drawer_cubit.dart';
+import '../../../drawer/presentation/views/app_drawer.dart';
 import '../../../user/data/repositories/user_repository_impl.dart';
+import '../../../user/domain/entities/user_entity.dart';
 import '../../data/repositories/navigation_repository_impl.dart';
 import '../../domain/entities/navigation_menu_entity.dart';
 import '../cubits/navigation_cubit.dart';
@@ -18,12 +24,20 @@ class MainNavigationPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return BlocProvider(
-      create: (context) => NavigationCubit(
-        repository: NavigationRepositoryImpl(),
-        userRepository: UserRepositoryImpl(),
-        pageRoutes: navigationPages.keys.toSet(),
-      )..loadMenus(),
+    return MultiBlocProvider(
+      providers: [
+        BlocProvider(
+          create: (context) => NavigationCubit(
+            repository: NavigationRepositoryImpl(),
+            userRepository: UserRepositoryImpl(),
+            pageRoutes: navigationPages.keys.toSet(),
+          )..loadMenus(),
+        ),
+        BlocProvider(
+          create: (context) =>
+              DrawerCubit(repository: DrawerRepositoryImpl())..loadItems(),
+        ),
+      ],
       child: const MainNavigationView(),
     );
   }
@@ -38,9 +52,6 @@ class MainNavigationView extends StatefulWidget {
 
 class _MainNavigationViewState extends State<MainNavigationView> {
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
-
-  // Rotas usadas pelo CustomDrawer (0 = Início, 1 = Área Pix).
-  static const _drawerRoutes = ['home', 'pix'];
 
   bool _isDrawerOpen = false;
 
@@ -70,13 +81,11 @@ class _MainNavigationViewState extends State<MainNavigationView> {
     return Scaffold(
       key: _scaffoldKey,
       onDrawerChanged: (isOpen) => setState(() => _isDrawerOpen = isOpen),
-      drawer: CustomDrawer(
+      drawer: AppDrawer(
         userName: state.user.name,
         accountDescription:
             'Ag: ${state.user.agency} | Conta: ${state.user.account}',
-        onSelectTab: (index) {
-          context.read<NavigationCubit>().selectPage(_drawerRoutes[index]);
-        },
+        onItemSelected: (item) => _onDrawerItem(item, state.user),
       ),
       body: Stack(
         children: [
@@ -110,6 +119,51 @@ class _MainNavigationViewState extends State<MainNavigationView> {
       ),
     );
   }
+
+  /// Executa a ação de um item do drawer (que já se fechou).
+  Future<void> _onDrawerItem(DrawerItemEntity item, UserEntity user) async {
+    final value = item.actionValue;
+    switch (item.action) {
+      case DrawerItemAction.tab when value != null:
+        context.read<NavigationCubit>().selectPage(value);
+      case DrawerItemAction.webview when value != null:
+        final url = user.fillUrlPlaceholders(value);
+        if (url == null) return _showMessage('Link indisponível');
+        await Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => WebViewPage(
+              url: url,
+              title: item.label,
+              allowedHosts: WebViewConstants.allowedHosts,
+              errorBuilder: (context, error, retry) => _ErrorMessage(
+                message: 'Não foi possível carregar a página',
+                onRetry: retry,
+              ),
+            ),
+          ),
+        );
+      case DrawerItemAction.externalLink when value != null:
+        final url = user.fillUrlPlaceholders(value);
+        final uri = url == null ? null : Uri.tryParse(url);
+        final opened =
+            uri != null &&
+            await launchUrl(uri, mode: LaunchMode.externalApplication);
+        if (!opened) _showMessage('Não foi possível abrir o link');
+      case DrawerItemAction.snackbar when value != null:
+        _showMessage(value);
+      // Ainda não há login no app: sair só fecha o drawer.
+      case DrawerItemAction.logout:
+      default:
+        break;
+    }
+  }
+
+  void _showMessage(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
+  }
 }
 
 Widget _pageFor(NavigationMenuEntity menu, {required bool isSelected}) {
@@ -134,8 +188,7 @@ Widget _pageFor(NavigationMenuEntity menu, {required bool isSelected}) {
 }
 
 NavigationDestination _destinationFor(NavigationMenuEntity menu) {
-  final (icon, selectedIcon) =
-      navigationIcons[menu.icon] ?? navigationFallbackIcon;
+  final (icon, selectedIcon) = AppIcons.of(menu.icon);
   return NavigationDestination(
     icon: Icon(icon),
     selectedIcon: Icon(selectedIcon, color: AppColors.primary),

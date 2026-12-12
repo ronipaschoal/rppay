@@ -19,8 +19,6 @@ class NavigationCubit extends Cubit<NavigationState> {
     required this.pageRoutes,
   }) : super(const NavigationInitialState());
 
-  static final _placeholder = RegExp(r'\{([\w.]+)\}');
-
   Future<void> loadMenus() async {
     emit(const NavigationLoadingState());
     try {
@@ -61,34 +59,25 @@ class NavigationCubit extends Cubit<NavigationState> {
     }
   }
 
-  /// Troca os marcadores `{user.<campo>}` da url pelos dados do usuário,
-  /// codificados para url. Retorna `null` (menu descartado) se a url tiver um
-  /// marcador desconhecido.
+  /// Preenche os marcadores `{user.<campo>}` da url (ver
+  /// [UserEntity.fillUrlPlaceholders]). Retorna `null` (menu descartado) se a
+  /// url tiver um marcador desconhecido.
   NavigationMenuEntity? _resolveUrl(
     NavigationMenuEntity menu,
     UserEntity user,
   ) {
     final url = menu.url;
-    if (url == null || !_placeholder.hasMatch(url)) return menu;
-
-    final values = {
-      'user.name': user.name,
-      'user.firstName': user.firstName,
-      'user.agency': user.agency,
-      'user.account': user.account,
-    };
-    final placeholders = _placeholder.allMatches(url).map((m) => m[1]);
-    if (!placeholders.every(values.containsKey)) return null;
+    if (url == null) return menu;
+    final filled = user.fillUrlPlaceholders(url);
+    if (filled == null) return null;
+    if (filled == url) return menu;
 
     return NavigationMenuEntity(
       label: menu.label,
       icon: menu.icon,
       type: menu.type,
       route: menu.route,
-      url: url.replaceAllMapped(
-        _placeholder,
-        (m) => Uri.encodeComponent(values[m[1]]!),
-      ),
+      url: filled,
     );
   }
 
