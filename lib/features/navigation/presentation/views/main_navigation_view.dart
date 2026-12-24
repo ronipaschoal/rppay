@@ -182,7 +182,7 @@ Widget _pageFor(NavigationMenuEntity menu, {required bool isSelected}) {
           onRetry: retry,
         ),
       ),
-    // O menu "drawer" apenas abre o CustomDrawer, não tem página própria.
+    // O menu "drawer" apenas abre o AppDrawer, não tem página própria.
     _ => const SizedBox.shrink(),
   };
 }

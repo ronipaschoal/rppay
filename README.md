@@ -2,6 +2,8 @@
 
 Fictional payments app built as a **personal study of Flutter and Artificial Intelligence**, focused on applying development best practices, code organization, and building an experience close to a real financial app.
 
+Deployed at [`https://rppay.ronipaschoal.com.br`](https://rppay.ronipaschoal.com.br).
+
 > 🚧 **Project in development**
 >
 > This project is being used as a lab for studying Flutter, architecture, state management, and the use of AI throughout the development process.
@@ -20,9 +22,34 @@ Currently, the project includes:
 * Current invoice amount
 * Transaction history
 * Pix area
-* Side menu (Drawer)
+* Bottom bar and side menu (drawer) loaded from [`rppay_api`](https://github.com/ronipaschoal/rppay_api), so they can change without a new app version
+* Webview tabs and drawer items, opened with [`webview_page`](https://github.com/ronipaschoal/webview_page) and restricted to an allowlist of hosts
+* `{user.*}` placeholders in webview and link urls, filled with the logged-in user's data
+* Phone frame on wide screens (`DeviceFrame`): from 600px wide, the app is drawn at phone size (390×844) inside a simulated phone, scaled down in short windows
 
 New features and improvements will be added as the study evolves.
+
+## 🔗 Related projects
+
+RP Pay is split into three repositories:
+
+| Project | What it does | Relation to this app |
+| ------- | ------------ | -------------------- |
+| [`rppay`](https://github.com/ronipaschoal/rppay) | This app (the fictional bank) | – |
+| [`rppay_api`](https://github.com/ronipaschoal/rppay_api) | PHP + MySQL API | The app reads `GET /menus` and `GET /drawer-items` on startup |
+| [`rppay_admin`](https://github.com/ronipaschoal/rppay_admin) | Flutter web panel | Edits the menus and items the app reads; shows the deployed app in a simulator |
+
+```text
+rppay (app) ──GET /menus, /drawer-items──▶ rppay_api ◀──/admin/... (token)── rppay_admin (panel)
+     ▲                                                                              │
+     └────────────────────────────── simulator iframe ──────────────────────────────┘
+```
+
+| | URL |
+| --- | --- |
+| App | [`https://rppay.ronipaschoal.com.br`](https://rppay.ronipaschoal.com.br) |
+| Admin panel | [`https://admin.rppay.ronipaschoal.com.br`](https://admin.rppay.ronipaschoal.com.br) |
+| API | [`https://api.rppay.ronipaschoal.com.br`](https://api.rppay.ronipaschoal.com.br) |
 
 ## 🖼️ Screenshots
 
@@ -49,7 +76,7 @@ Some **SOLID** principles are also applied, mainly with the goal of keeping the 
 How each principle is applied in the project's MVVM (Feature-First) + Cubit architecture:
 
 * **S — Single Responsibility**: each layer has a single responsibility (`presentation/views/` only builds UI, `presentation/cubits/` only manages state, `domain/` only defines entities and contracts, `data/repositories/` only accesses data, `data/models/` only structures data).
-* **O — Open/Closed**: states (`HomeState`, `PixState`, etc.) are closed for contract changes but open for extension via subclasses. New features can be added without modifying the existing ones (e.g. `home/` or `pix/`) — the exception is the navigation module (`main_navigation_view.dart` and `custom_drawer.dart`), which, being the app's composition point, requires a small, targeted change to register the new feature.
+* **O — Open/Closed**: states (`HomeState`, `PixState`, etc.) are closed for contract changes but open for extension via subclasses. New features can be added without modifying the existing ones (e.g. `home/` or `pix/`) — the exception is the app's composition point: to make a new page or icon available to the API, register it in `navigation_registry.dart` and `core/constants/app_icons.dart` (see [Registering a new page or icon](#registering-a-new-page-or-icon)).
 * **L — Liskov Substitution**: any repository implementation (e.g. `HomeRepositoryImpl` or a future `HomeMockRepository`) can substitute the abstraction without breaking the corresponding `Cubit`.
 * **I — Interface Segregation**: repositories are segregated per feature (`HomeRepository.fetchItems()`, `PixRepository.getPixActions()`), avoiding a monolithic repository with methods a feature doesn't use.
 * **D — Dependency Inversion**: Cubits depend on the repository's abstraction (`domain/repositories/`, injected via constructor), never on the concrete implementation (`data/repositories/`), which makes it easier to swap the data source and write tests with mocks.
@@ -74,14 +101,19 @@ lib/
 │
 ├── core/                                      # 🌐 Global, shared layer
 │   ├── constants/
-│   │   └── app_colors.dart                    # Centralized color palette
+│   │   ├── app_colors.dart                    # Centralized color palette
+│   │   ├── app_icons.dart                     # Icons the API can reference by name
+│   │   └── web_view_constants.dart            # Hosts the webviews may open
+│   │
+│   ├── network/
+│   │   └── api_client.dart                    # rppay_api client (GET, API_BASE_URL)
 │   │
 │   ├── theme/
 │   │   └── app_theme.dart                     # ThemeData configuration (Material 3)
 │   │
 │   └── widgets/
 │       ├── custom_button.dart                 # Reusable button with loading state
-│       └── custom_drawer.dart                 # Navigable side menu
+│       └── device_frame.dart                  # Phone frame on wide screens
 │
 ├── features/                                  # 📦 Modules organized by feature
 │   │
@@ -92,7 +124,7 @@ lib/
 │   │       │   └── splash_state.dart          # Splash states
 │   │       │
 │   │       └── views/
-│   │           └── splash_view.dart           # Splash interface
+│   │           └── splash_view.dart           # SplashPage + Splash interface
 │   │
 │   ├── navigation/                            # 🧭 Main navigation
 │   │   ├── presentation/
@@ -112,7 +144,38 @@ lib/
 │   │       ├── models/
 │   │       │   └── navigation_menu_model.dart # fromJson/toJson (invalid menus are ignored)
 │   │       └── repositories/
-│   │           └── navigation_repository_impl.dart # Simulated menus API
+│   │           └── navigation_repository_impl.dart # GET /menus from rppay_api
+│   │
+│   ├── drawer/                                # ☰ Side menu (Drawer)
+│   │   ├── presentation/
+│   │   │   ├── cubits/
+│   │   │   │   ├── drawer_cubit.dart          # Drawer items loading
+│   │   │   │   └── drawer_state.dart          # Drawer states
+│   │   │   │
+│   │   │   └── views/
+│   │   │       └── app_drawer.dart            # Side menu (user header + items)
+│   │   ├── domain/
+│   │   │   ├── entities/
+│   │   │   │   └── drawer_item_entity.dart
+│   │   │   └── repositories/
+│   │   │       └── drawer_repository.dart
+│   │   └── data/
+│   │       ├── models/
+│   │       │   └── drawer_item_model.dart     # fromJson (invalid items are ignored)
+│   │       └── repositories/
+│   │           └── drawer_repository_impl.dart # GET /drawer-items from rppay_api
+│   │
+│   ├── user/                                  # 👤 Logged-in user (no screen of its own)
+│   │   ├── domain/
+│   │   │   ├── entities/
+│   │   │   │   └── user_entity.dart           # User + {user.*} url placeholders
+│   │   │   └── repositories/
+│   │   │       └── user_repository.dart
+│   │   └── data/
+│   │       ├── models/
+│   │       │   └── user_model.dart
+│   │       └── repositories/
+│   │           └── user_repository_impl.dart  # Simulated user
 │   │
 │   ├── home/                                  # 🏠 Dashboard / Home
 │   │   ├── domain/
@@ -200,15 +263,28 @@ This organization aims to favor **separation of concerns, low coupling, and ease
 | Flutter          | Main framework               |
 | Dart             | Language                     |
 | BLoC / Cubit     | State management             |
+| [rppay_api](https://github.com/ronipaschoal/rppay_api) (PHP + MySQL) | Backend that serves the menus and drawer items |
 | MVVM             | Architecture                 |
 | SOLID            | Design principles            |
 | Gemini 3.6 Flash | Development support with AI  |
 | Claude Code      | Development support with AI  |
 | Dart/Flutter MCP | Claude Code plugin (`dart-flutter`) providing analysis, hot reload/restart, LSP, and runtime error inspection tools |
 
-**Flutter:** `3.44`
+**Flutter:** `3.44` · **Dart SDK:** `^3.12.0`
 
-> TODO: add other libraries and dependencies used in the project.
+Dependencies (`pubspec.yaml`):
+
+| Package | Usage |
+| ------- | ----- |
+| `flutter_bloc` | Cubits and `BlocProvider`/`BlocBuilder` |
+| `equatable` | State and entity comparison |
+| `http` | Calls to `rppay_api` |
+| [`webview_page`](https://github.com/ronipaschoal/webview_page) (git, `v0.4.0`) | Webview tabs and pages |
+| `pointer_interceptor` | Keeps the drawer clickable over webview iframes on web |
+| `url_launcher` | Opens external links |
+| `cupertino_icons` | iOS-style icons |
+| `bloc_test` (dev) | Cubit tests |
+| `flutter_lints` (dev) | Lint rules |
 
 ## 🤖 Artificial Intelligence
 
@@ -254,6 +330,14 @@ Run the app:
 flutter run
 ```
 
+By default the app reads the deployed API (`https://api.rppay.ronipaschoal.com.br`). To point it at another one, for example a local [`rppay_api`](https://github.com/ronipaschoal/rppay_api), use `--dart-define=API_BASE_URL=...`:
+
+```bash
+flutter run -d chrome --dart-define=API_BASE_URL=http://127.0.0.1:8000
+```
+
+> ⚠️ `http://127.0.0.1:8000` works on web and desktop. On the Android emulator the host machine is `10.0.2.2`, not `127.0.0.1`. Android and iOS also block cleartext HTTP by default, so to use a local API run on web/desktop or serve it over https.
+
 ### Dart/Flutter MCP (optional, for Claude Code)
 
 This project can be assisted by the Dart/Flutter MCP server via the `dart-flutter` Claude Code plugin, which provides tools for analysis, hot reload/restart, LSP, pub, and runtime error inspection. It is installed at the user scope (not committed to this repo). To install it:
@@ -270,11 +354,32 @@ claude mcp list
 
 ## 🧪 Tests
 
-> TODO: add unit tests, widget tests, and/or integration tests.
+```bash
+flutter analyze
+flutter test
+```
+
+There are 61 tests, in `test/`, mirroring the structure of `lib/` (e.g. `lib/features/home/presentation/cubits/home_cubit.dart` → `test/features/home/presentation/cubits/home_cubit_test.dart`):
+
+* **Cubits** are tested with `bloc_test` against hand-written fake repositories that implement the feature's abstract repository.
+* **API repositories** (`navigation`, `drawer`) and `ApiClient` are tested with `MockClient` from `package:http/testing.dart`, passed through `ApiClient(client: ...)`.
+* **Models and entities** are tested directly (JSON parsing, `{user.*}` placeholders).
+* **Widget tests** (`widget_test.dart`, `core/widgets/device_frame_test.dart`): the smoke test pumps `App` and goes from `SplashPage` to `MainNavigationPage`. Tests that build `MainNavigationPage` call `FakeWebViewPlatform.install()` (from `package:webview_page/testing.dart`) and run inside `http.runWithClient(..., () => mockClient)`, so the API calls hit a `MockClient`.
 
 ## 🔄 CI/CD
 
-> TODO: set up and document the CI/CD pipeline.
+The `.github/workflows/main.yaml` workflow runs on push and pull request to `main`, and can also be run manually:
+
+1. **Build**: with Flutter 3.44.0, runs `flutter pub get`, `flutter test` and `flutter build web --release`, and uploads `build/web` as an artifact.
+2. **Deploy** (only outside pull requests): uploads `build/web` via FTP.
+
+### GitHub Actions secrets
+
+| Secret | Example |
+| --- | --- |
+| `FTP_SERVER`, `FTP_USERNAME`, `FTP_PASSWORD` | FTP account for the app's hosting folder |
+
+The build uses the default `API_BASE_URL`.
 
 ## 🌐 API and data
 
@@ -303,6 +408,24 @@ The bottom navigation menus and the drawer items come from [`rppay_api`](https:/
 
 Webview and external link urls may contain `{user.name}`, `{user.firstName}`, `{user.agency}` and `{user.account}` placeholders, which the app fills (url-encoded) with the logged-in user. A menu with an unknown placeholder is dropped. Items with an unknown `type`, `kind` or `action` are ignored, so the API can add new ones without breaking older app versions.
 
+Current behavior for data the app doesn't know:
+
+* A `page` menu whose `route` isn't registered in `navigationPages` is dropped.
+* An unknown icon name falls back to a generic icon (`AppIcons.fallback`, `Icons.apps`).
+* A drawer `tab` action whose route isn't a `page` menu in the bottom bar currently does nothing (the drawer just closes).
+* A drawer `webview` or `external_link` url with an unknown placeholder shows a message instead of opening.
+* `logout` currently only closes the drawer: the app has no login yet.
+* If fewer than 2 menus are left, or none of them is a page or webview, the app shows an error with a retry button.
+
+### Registering a new page or icon
+
+The API references native pages and icons by name, so the app must know them:
+
+1. **Page**: add it to `navigationPages` in `lib/features/navigation/presentation/views/navigation_registry.dart` (the key is the `route`).
+2. **Icon**: add it to `AppIcons.byName` in `lib/core/constants/app_icons.dart`, as a (normal, selected) pair.
+3. Mirror both in [`rppay_admin`](https://github.com/ronipaschoal/rppay_admin), in `lib/core/constants/app_routes.dart` and `app_icons.dart`, so the panel offers them.
+4. **Webviews**: the host of every webview url must be in `WebViewConstants.allowedHosts` (`lib/core/constants/web_view_constants.dart`).
+
 > TODO: define a local persistence/cache strategy.
 
 ## 💡 Technical decisions
@@ -323,13 +446,13 @@ Some points that may be documented in the future:
 
 * [x] Define and document folder structure
 * [ ] Create requirements documentation
-* [ ] Implement the data layer
-* [ ] Define API
+* [x] Implement the data layer
+* [x] Define API
 * [ ] Implement local persistence
-* [ ] Add unit tests
-* [ ] Add widget tests
+* [x] Add unit tests
+* [x] Add widget tests
 * [ ] Add integration tests
-* [ ] Set up CI/CD
+* [x] Set up CI/CD
 * [ ] Document architectural decisions
 * [ ] Add new features
 * [ ] Improve test coverage
