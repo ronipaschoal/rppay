@@ -10,7 +10,10 @@ RP Pay (`rppay`) is a fictional payments app built as a personal Flutter/Dart st
 
 ```bash
 flutter pub get              # install dependencies
-flutter run                  # run the app (device/simulator required)
+flutter run -d chrome        # run on web (no flavor)
+flutter run --flavor prod    # Android: --flavor is required (prod | dev)
+flutter run --flavor dev --dart-define=API_BASE_URL=https://dev.api.rppay.ronipaschoal.com.br
+flutter build apk --release --flavor prod   # → build/app/outputs/flutter-apk/app-prod-release.apk
 flutter analyze              # static analysis (uses analysis_options.yaml + flutter_lints)
 flutter test                 # run all tests
 flutter test test/widget_test.dart   # run a single test file
@@ -20,6 +23,8 @@ flutter test --plain-name "test name"  # run a single test by name
 Flutter SDK: 3.44, Dart SDK: `^3.12.0` (see `pubspec.yaml`).
 
 App icon: the 1024×1024 sources in `assets/icon/` (`icon.png` full/opaque, `icon_foreground.png` + `icon_background.png` for the Android adaptive icon, `icon_monochrome.png` for Android 13 themed icons) reproduce the splash logo (wallet glyph on a white rounded square over the primary → primaryDark gradient). `flutter_launcher_icons` is configured in `pubspec.yaml`; run `dart run flutter_launcher_icons` after changing them, commit the generated Android/iOS/web/macOS/Windows files, and discard its edit to `ios/Runner.xcodeproj/project.pbxproj` (it breaks `ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS`). If the logo changes, update the icon sources too and keep the README's "App icon" section in sync.
+
+Android flavors (Android only; iOS/macOS/web/desktop have none and build without `--flavor`): dimension `env` in `android/app/build.gradle.kts`, `prod` (`br.com.ronipaschoal.rppay`, label "RP Pay") and `dev` (`applicationIdSuffix ".dev"` → `br.com.ronipaschoal.rppay.dev`, label "RP Pay Dev"); the label comes from the `appName` manifest placeholder (`android:label="${appName}"`; `resValue` would need `buildFeatures.resValues` on this AGP). The namespace/`MainActivity` package stays `br.com.ronipaschoal.rppay`. The flavor doesn't select the API: dev builds need `--dart-define=API_BASE_URL=https://dev.api.rppay.ronipaschoal.com.br`. Don't add `default-flavor` to `pubspec.yaml`: Flutter applies it to iOS/macOS, which then fail looking for a `prod` Xcode scheme. The dev icon (orange DEV badge) is in `android/app/src/dev/res/` (mipmap + adaptive foreground/monochrome drawables, overriding `main`), resized from `assets/icon/dev/`; `flutter_launcher_icons` doesn't touch it. Each flavor is a separate package, so secure storage/cache are separate. Keep the README's "Android flavors" section in sync.
 
 ## CI
 

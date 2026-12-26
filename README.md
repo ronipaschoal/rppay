@@ -360,10 +360,11 @@ Install dependencies:
 flutter pub get
 ```
 
-Run the app:
+Run the app (on Android, choose a flavor — see [Android flavors](#android-flavors)):
 
 ```bash
-flutter run
+flutter run -d chrome           # web
+flutter run --flavor prod       # Android
 ```
 
 By default the app reads the deployed API (`https://api.rppay.ronipaschoal.com.br`). To point it at another one, for example a local [`rppay_api`](https://github.com/ronipaschoal/rppay_api), use `--dart-define=API_BASE_URL=...`:
@@ -373,6 +374,31 @@ flutter run -d chrome --dart-define=API_BASE_URL=http://127.0.0.1:8000
 ```
 
 > ⚠️ `http://127.0.0.1:8000` works on web and desktop. On the Android emulator the host machine is `10.0.2.2`, not `127.0.0.1`. Android and iOS also block cleartext HTTP by default, so to use a local API run on web/desktop or serve it over https.
+
+### Android flavors
+
+Android has two product flavors (dimension `env`), so production and development can be installed side by side on the same phone:
+
+| Flavor | Application id | Launcher name | Icon |
+| ------ | -------------- | ------------- | ---- |
+| `prod` | `br.com.ronipaschoal.rppay` | RP Pay | Regular icon |
+| `dev` | `br.com.ronipaschoal.rppay.dev` | RP Pay Dev | Icon with an orange **DEV** badge |
+
+On Android `--flavor` is **required** (without it the Gradle build produces one APK per flavor and `flutter` can't pick one). The flavor doesn't change the API: the dev build must also get the dev API through `--dart-define`:
+
+```bash
+# Production
+flutter run --flavor prod
+flutter build apk --release --flavor prod
+
+# Development (dev API)
+flutter run --flavor dev --dart-define=API_BASE_URL=https://dev.api.rppay.ronipaschoal.com.br
+flutter build apk --release --flavor dev --dart-define=API_BASE_URL=https://dev.api.rppay.ronipaschoal.com.br
+```
+
+The APKs land in `build/app/outputs/flutter-apk/app-prod-release.apk` and `app-dev-release.apk`. Each flavor is a separate app, so the login (`flutter_secure_storage`) and the cache are separate too.
+
+> ℹ️ Flavors are **Android only**. iOS, macOS, web, Windows and Linux have no flavors and are built without `--flavor` (the web CI build is unchanged). `default-flavor: prod` in `pubspec.yaml` is deliberately not used: Flutter applies it to iOS/macOS too, which then look for a `prod` Xcode scheme and fail.
 
 ### App icon
 
@@ -390,6 +416,8 @@ The [`flutter_launcher_icons`](https://pub.dev/packages/flutter_launcher_icons) 
 ```bash
 dart run flutter_launcher_icons
 ```
+
+The `dev` flavor icon (same art with an orange **DEV** badge) has its 1024×1024 sources in `assets/icon/dev/` (`icon.png`, `icon_foreground.png`, `icon_monochrome.png`; the badge sits inside the adaptive icon safe zone). They are not handled by `flutter_launcher_icons`: the Android PNGs in `android/app/src/dev/res/` (`mipmap-*/ic_launcher.png` 48–192 px, `drawable-*/ic_launcher_foreground.png` and `ic_launcher_monochrome.png` 108–432 px) are resized from them and override the `main` ones only in the `dev` flavor (the background and `mipmap-anydpi-v26/ic_launcher.xml` come from `main`). If the main icon changes, redo the dev sources and resize them again, e.g. `sips -z 192 192 assets/icon/dev/icon.png --out android/app/src/dev/res/mipmap-xxxhdpi/ic_launcher.png`.
 
 > ⚠️ The generator rewrites `ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS` in `ios/Runner.xcodeproj/project.pbxproj` to `AppIcon`; discard that change (`git checkout ios/Runner.xcodeproj/project.pbxproj`).
 
