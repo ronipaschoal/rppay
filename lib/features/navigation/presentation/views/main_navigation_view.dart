@@ -11,6 +11,7 @@ import '../../../drawer/data/repositories/drawer_repository_impl.dart';
 import '../../../drawer/domain/entities/drawer_item_entity.dart';
 import '../../../drawer/presentation/cubits/drawer_cubit.dart';
 import '../../../drawer/presentation/views/app_drawer.dart';
+import '../../../drawer/presentation/views/widgets/logout_dialog.dart';
 import '../../../user/data/repositories/user_repository_impl.dart';
 import '../../../user/domain/entities/user_entity.dart';
 import '../../data/repositories/navigation_repository_impl.dart';
@@ -149,7 +150,16 @@ class _MainNavigationViewState extends State<MainNavigationView> {
     final value = item.actionValue;
     switch (item.action) {
       case DrawerItemAction.tab when value != null:
-        context.read<NavigationCubit>().selectPage(value);
+        // Página que está na barra: só troca de aba.
+        if (context.read<NavigationCubit>().selectPage(value)) return;
+        // Página registrada fora da barra: abre por cima, com botão voltar
+        // (o AppBar da própria página o mostra). Rotas desconhecidas são
+        // ignoradas.
+        final page = navigationPages[value];
+        if (page == null) return;
+        await Navigator.of(
+          context,
+        ).push(MaterialPageRoute<void>(builder: (_) => page));
       case DrawerItemAction.webview when value != null:
         final url = user.fillUrlPlaceholders(value);
         if (url == null) return _showMessage('Link indisponível');
@@ -175,11 +185,27 @@ class _MainNavigationViewState extends State<MainNavigationView> {
         if (!opened) _showMessage('Não foi possível abrir o link');
       case DrawerItemAction.snackbar when value != null:
         _showMessage(value);
-      // Ainda não há login no app: sair só fecha o drawer.
       case DrawerItemAction.logout:
+        await _logout();
       default:
         break;
     }
+  }
+
+  /// Ainda não há login de verdade: sair, depois de confirmado, volta o app
+  /// ao estado inicial, trocando esta página por uma nova (primeira aba,
+  /// pilha de navegação limpa e cubits recriados, inclusive o usuário).
+  Future<void> _logout() async {
+    if (!await showLogoutDialog(context) || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    Navigator.of(context).pushAndRemoveUntil(
+      PageRouteBuilder<void>(
+        pageBuilder: (_, _, _) => const MainNavigationPage(),
+        transitionDuration: Duration.zero,
+      ),
+      (_) => false,
+    );
+    messenger.showSnackBar(const SnackBar(content: Text('Você saiu da conta')));
   }
 
   void _showMessage(String message) {
