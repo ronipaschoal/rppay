@@ -23,6 +23,20 @@ Options -Indexes
     Header always set Strict-Transport-Security "max-age=31536000" "expr=%{HTTPS} == 'on'"
 </IfModule>
 
+# Sem Cache-Control o navegador pode reaproveitar por heurística uma resposta
+# antiga do HTML (com cabeçalhos antigos, como o CSP). no-cache obriga a
+# revalidar a cada acesso (com ETag/Last-Modified, 304 se não mudou). Vale
+# para o HTML e para os arquivos pequenos que apontam para o resto do build;
+# main.dart.js, canvaskit, fontes e imagens seguem com o cache padrão.
+# A raiz "/" é servida como index.html pelo DirectoryIndex, e o FilesMatch
+# casa com esse nome; a regra por Content-Type cobre qualquer outro HTML.
+<IfModule mod_headers.c>
+    <FilesMatch "^(index\.html|flutter_bootstrap\.js|flutter_service_worker\.js|version\.json|manifest\.json)$">
+        Header set Cache-Control "no-cache"
+    </FilesMatch>
+    Header set Cache-Control "no-cache" "expr=%{CONTENT_TYPE} =~ m#^text/html#"
+</IfModule>
+
 # Estado do deploy por FTP: nunca deve ser baixado.
 <Files ".ftp-deploy-sync-state.json">
     Require all denied
