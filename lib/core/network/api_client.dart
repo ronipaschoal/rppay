@@ -12,6 +12,15 @@ class ApiException implements Exception {
   String toString() => message;
 }
 
+/// Resposta de uma chamada com corpo JSON: o status e o objeto do corpo
+/// (vazio quando não há corpo ou ele não é um objeto, ex.: 204).
+class ApiResponse {
+  final int statusCode;
+  final Map<String, dynamic> body;
+
+  const ApiResponse(this.statusCode, this.body);
+}
+
 /// Cliente da API do RP Pay (`rppay_api`).
 class ApiClient {
   /// Endereço da API. Para apontar para outra (ex.: local), rode com
@@ -53,6 +62,56 @@ class ApiClient {
       throw const ApiException('Sem conexão com o servidor');
     } finally {
       if (_client == null) client.close();
+    }
+  }
+
+  /// POST com corpo JSON. Não trata o status: quem chama decide o que cada
+  /// um significa. Só falhas de rede viram [ApiException].
+  Future<ApiResponse> post(
+    String path, {
+    Map<String, dynamic>? body,
+    String? token,
+  }) => _send('POST', path, body: body, token: token);
+
+  /// GET de uma rota que responde um objeto JSON, com o mesmo tratamento de
+  /// [post].
+  Future<ApiResponse> get(String path, {String? token}) =>
+      _send('GET', path, token: token);
+
+  Future<ApiResponse> _send(
+    String method,
+    String path, {
+    Map<String, dynamic>? body,
+    String? token,
+  }) async {
+    final client = _client ?? http.Client();
+    try {
+      final request = http.Request(method, Uri.parse('$baseUrl$path'))
+        ..headers['Accept'] = 'application/json';
+      if (token != null) request.headers['Authorization'] = 'Bearer $token';
+      if (body != null) {
+        request.headers['Content-Type'] = 'application/json; charset=utf-8';
+        request.bodyBytes = utf8.encode(jsonEncode(body));
+      }
+      final response = await http.Response.fromStream(
+        await client.send(request).timeout(_timeout),
+      ).timeout(_timeout);
+      return ApiResponse(response.statusCode, _decodeObject(response));
+    } catch (_) {
+      throw const ApiException('Sem conexão com o servidor');
+    } finally {
+      if (_client == null) client.close();
+    }
+  }
+
+  /// Corpo como objeto JSON; vazio se não houver ou não for um objeto.
+  static Map<String, dynamic> _decodeObject(http.Response response) {
+    if (response.bodyBytes.isEmpty) return const {};
+    try {
+      final decoded = jsonDecode(utf8.decode(response.bodyBytes));
+      return decoded is Map<String, dynamic> ? decoded : const {};
+    } on FormatException {
+      return const {};
     }
   }
 }

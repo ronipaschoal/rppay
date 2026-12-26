@@ -8,6 +8,8 @@ import 'package:rppay/features/navigation/presentation/views/main_navigation_vie
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:webview_page/testing.dart';
 
+import '../../../../helpers/fake_auth.dart';
+
 const _menus = [
   {'type': 'page', 'label': 'Home', 'icon': 'home', 'route': 'home'},
   {'type': 'page', 'label': 'Pix', 'icon': 'pix', 'route': 'pix'},
@@ -36,7 +38,7 @@ Future<void> _load(WidgetTester tester) async {
 
 Future<void> _pumpPage(WidgetTester tester, http.Client client) async {
   await http.runWithClient(() async {
-    await tester.pumpWidget(const MaterialApp(home: MainNavigationPage()));
+    await tester.pumpWidget(withAuth(const MainNavigationPage(user: testUser)));
     await _load(tester);
   }, () => client);
 }
@@ -120,7 +122,9 @@ void main() {
     });
 
     await http.runWithClient(() async {
-      await tester.pumpWidget(const MaterialApp(home: MainNavigationPage()));
+      await tester.pumpWidget(
+        withAuth(const MainNavigationPage(user: testUser)),
+      );
       await _load(tester);
       expect(find.text('Extra'), findsNothing);
 
@@ -148,7 +152,9 @@ void main() {
     });
 
     await http.runWithClient(() async {
-      await tester.pumpWidget(const MaterialApp(home: MainNavigationPage()));
+      await tester.pumpWidget(
+        withAuth(const MainNavigationPage(user: testUser)),
+      );
       await _load(tester);
 
       online = false;

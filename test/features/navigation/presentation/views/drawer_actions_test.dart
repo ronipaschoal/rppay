@@ -5,12 +5,16 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
+import 'package:rppay/features/auth/presentation/cubits/auth_cubit.dart';
+import 'package:rppay/features/auth/presentation/cubits/auth_state.dart';
 import 'package:rppay/features/navigation/presentation/views/main_navigation_view.dart';
 import 'package:rppay/features/pix/presentation/views/pix_view.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
 import 'package:webview_page/testing.dart';
 import 'package:webview_page/webview_page.dart';
+
+import '../../../../helpers/fake_auth.dart';
 
 /// Registra as urls abertas fora do app, sem abrir nada de verdade.
 class _FakeUrlLauncher extends Fake
@@ -125,10 +129,18 @@ void main() {
   /// Roda [body] com o app na navegação principal e a API falsa.
   Future<void> withApp(
     WidgetTester tester,
-    Future<void> Function() body,
-  ) async {
+    Future<void> Function() body, {
+    FakeAuthRepository? repository,
+    AuthCubit? cubit,
+  }) async {
     await http.runWithClient(() async {
-      await tester.pumpWidget(const MaterialApp(home: MainNavigationPage()));
+      await tester.pumpWidget(
+        withAuth(
+          const MainNavigationPage(user: testUser),
+          repository: repository,
+          cubit: cubit,
+        ),
+      );
       await _settle(tester);
       await body();
       await _settle(tester);
@@ -228,7 +240,9 @@ void main() {
     });
 
     testWidgets('logout cancelado não muda nada', (tester) async {
-      await withApp(tester, () async {
+      final repository = FakeAuthRepository(stored: testSession());
+      final cubit = AuthCubit(repository: repository)..signedIn(testUser);
+      await withApp(tester, repository: repository, cubit: cubit, () async {
         await tester.tap(find.text('Card'));
         await _settle(tester);
 
@@ -239,31 +253,29 @@ void main() {
         await _settle(tester);
 
         expect(find.text('Sair da conta?'), findsNothing);
-        expect(find.text('Você saiu da conta'), findsNothing);
+        expect(cubit.state, isA<AuthAuthenticatedState>());
+        expect(repository.logoutCalls, 0);
         expect(selectedTab(tester), 1);
         expect(menuRequests, 1);
       });
     });
 
-    testWidgets('logout confirmado volta o app ao estado inicial', (
-      tester,
-    ) async {
-      await withApp(tester, () async {
-        await tester.tap(find.text('Card'));
-        await _settle(tester);
-
+    testWidgets('logout confirmado encerra a sessão', (tester) async {
+      final repository = FakeAuthRepository(stored: testSession());
+      final cubit = AuthCubit(repository: repository)..signedIn(testUser);
+      await withApp(tester, repository: repository, cubit: cubit, () async {
         await tapDrawerItem(tester, 'Sair da conta');
         await tester.tap(find.text('Sair'));
         await _settle(tester);
-        await _settle(tester);
 
         expect(find.text('Sair da conta?'), findsNothing);
-        expect(find.text('Você saiu da conta'), findsOneWidget);
-        // Página nova: menus e usuário recarregados, primeira aba.
-        expect(menuRequests, 2);
-        expect(selectedTab(tester), 0);
-        expect(find.byType(MainNavigationPage), findsOneWidget);
-        expect(find.byType(BackButton), findsNothing);
+        expect(repository.logoutCalls, 1);
+        expect(repository.stored, isNull);
+        // Quem troca a tela pelo login é o AuthGate (ver widget_test.dart).
+        expect(
+          cubit.state,
+          const AuthUnauthenticatedState(message: 'Você saiu da conta'),
+        );
       });
     });
   });
