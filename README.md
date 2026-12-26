@@ -182,7 +182,9 @@ lib/
 │   │   │   │   └── drawer_state.dart          # Drawer states
 │   │   │   │
 │   │   │   └── views/
-│   │   │       └── app_drawer.dart            # Side menu (user header + items)
+│   │   │       ├── app_drawer.dart            # Side menu (user header + items)
+│   │   │       └── widgets/
+│   │   │           └── logout_dialog.dart     # "Sair da conta?" confirmation
 │   │   ├── domain/
 │   │   │   ├── entities/
 │   │   │   │   └── drawer_item_entity.dart
@@ -390,28 +392,49 @@ flutter analyze
 flutter test
 ```
 
-There are 168 tests, in `test/`, mirroring the structure of `lib/` (e.g. `lib/features/home/presentation/cubits/home_cubit.dart` → `test/features/home/presentation/cubits/home_cubit_test.dart`):
+The tests live in `test/`, mirroring the structure of `lib/` (e.g. `lib/features/home/presentation/cubits/home_cubit.dart` → `test/features/home/presentation/cubits/home_cubit_test.dart`):
 
 * **Cubits** are tested with `bloc_test` against hand-written fake repositories that implement the feature's abstract repository.
 * **API repositories** (`navigation`, `drawer`, `auth`) and `ApiClient` are tested with `MockClient` from `package:http/testing.dart`, passed through `ApiClient(client: ...)`.
 * **Models and entities** are tested directly (JSON parsing, `{user.*}` placeholders).
 * **Auth**: cubits and the login/register screens use `FakeAuthRepository` from `test/helpers/fake_auth.dart`; `withAuth(...)` wraps a page with the `AuthRepository` and a logged-in `AuthCubit`, as `App` provides them.
-* **Widget tests** (`widget_test.dart`, `core/widgets/device_frame_test.dart`): `widget_test.dart` pumps `App(authRepository: FakeAuthRepository(...))` and checks the gate after `SplashPage` (stored session → `MainNavigationPage`; none, expired or rejected by `/auth/me` → `LoginPage`), login, registration and logout. Tests that build `MainNavigationPage` call `FakeWebViewPlatform.install()` (from `package:webview_page/testing.dart`) and run inside `http.runWithClient(..., () => mockClient)`, so the API calls hit a `MockClient`.
+* **Widget tests** (`widget_test.dart`, `core/widgets/device_frame_test.dart`, `features/drawer/presentation/views/app_drawer_test.dart`, `features/navigation/presentation/views/`): `widget_test.dart` pumps `App(authRepository: FakeAuthRepository(...))` and checks the gate after `SplashPage` (stored session → `MainNavigationPage`; none, expired or rejected by `/auth/me` → `LoginPage`), login, registration and logout; the others cover the drawer rendering, every drawer action, the offline cache and the refresh on resume. Tests that build `MainNavigationPage` call `FakeWebViewPlatform.install()` (from `package:webview_page/testing.dart`), run inside `http.runWithClient(..., () => mockClient)` so the API calls hit a `MockClient`, and call `SharedPreferences.setMockInitialValues(...)` for the cache. External links use a fake `UrlLauncherPlatform`.
 
 ## 🔄 CI/CD
 
-The `.github/workflows/main.yaml` workflow runs on push and pull request to `main`, and can also be run manually:
+Branch flow: **feature → `dev` → `main`**. Feature branches open pull requests to `dev`; a release is a pull request from `dev` to `main`.
 
-1. **Build**: with Flutter 3.44.0, runs `flutter pub get`, `flutter test` and `flutter build web --release`, and uploads `build/web` as an artifact.
-2. **Deploy** (only outside pull requests): uploads `build/web` via FTP.
+| Branch | GitHub environment | App | Admin | API |
+| --- | --- | --- | --- | --- |
+| `main` | `production` | https://rppay.ronipaschoal.com.br | https://admin.rppay.ronipaschoal.com.br | https://api.rppay.ronipaschoal.com.br |
+| `dev` | `development` | https://dev.rppay.ronipaschoal.com.br | https://dev.admin.rppay.ronipaschoal.com.br | https://dev.api.rppay.ronipaschoal.com.br |
 
-### GitHub Actions secrets
+The `.github/workflows/main.yaml` workflow runs on push and pull request to `main` and `dev`, and can also be run manually:
 
-| Secret | Example |
-| --- | --- |
-| `FTP_SERVER`, `FTP_USERNAME`, `FTP_PASSWORD` | FTP account for the app's hosting folder |
+1. **Test and Build** (every run): with Flutter 3.44.0, runs `flutter pub get`, `flutter test` and `flutter build web --release`.
+2. **Deploy** (only on push or manual run on `main` or `dev`): uses the branch's GitHub environment (`main` → `production`, `dev` → `development`), builds again with `--dart-define=API_BASE_URL` from the environment, adjusts `build/web/.htaccess` for the environment (see below) and uploads `build/web` via FTP. Two deploys to the same environment never run at the same time.
 
-The build uses the default `API_BASE_URL`.
+### `web/.htaccess`
+
+`flutter build web` copies `web/.htaccess` into `build/web/`, so it is deployed with the app (Apache). It:
+
+* redirects HTTP to HTTPS (except `/.well-known/`, used by the certificate validation);
+* sends HSTS (`Strict-Transport-Security`, only on HTTPS responses) and the `X-Content-Type-Options` / `Referrer-Policy` security headers;
+* sets `Content-Security-Policy: frame-ancestors 'self' https://admin.rppay.ronipaschoal.com.br`, so only the app itself and the [`rppay_admin`](https://github.com/ronipaschoal/rppay_admin) panel, whose simulator embeds the app in an iframe, can frame it;
+* disables directory listing and blocks downloading the FTP deploy state file.
+
+The file in the repository is the **production** version. Before the upload, the deploy job replaces the admin origin in `frame-ancestors` with the origin of the environment's `ADMIN_URL`, and fails if the production text is not found (so a change to the file without updating the workflow is caught). On `development` it also adds `X-Robots-Tag: noindex, nofollow`.
+
+### GitHub Actions secrets and variables
+
+| Name | Kind | Where | Value |
+| --- | --- | --- | --- |
+| `FTP_SERVER` | secret | repository (shared) | FTP host |
+| `FTP_USERNAME`, `FTP_PASSWORD` | secret | repository (production) and `development` environment | FTP account of each site's folder |
+| `API_BASE_URL` | variable | `development` environment (optional in `production`) | API address |
+| `ADMIN_URL` | variable | `development` environment (optional in `production`) | Admin address, allowed in `frame-ancestors` |
+
+Secrets and variables set in the environment override the repository ones. Without the variables, the production addresses are used; a `development` deploy without them fails, so it never points at the production API.
 
 ## 🌐 API and data
 
@@ -438,15 +461,22 @@ The bottom navigation menus and the drawer items come from [`rppay_api`](https:/
 ]
 ```
 
+What each drawer action does:
+
+* `tab`: if the page (`actionValue` is its route) is in the bottom bar, switches to that tab; if it is a registered native page that is not in the bar, opens it full screen on top of the navigation, with a back button.
+* `webview`: opens the url full screen in an in-app webview.
+* `external_link`: opens the url outside the app (browser), or shows a message if it can't.
+* `snackbar`: shows `actionValue` as a message.
+* `logout`: asks "Sair da conta?" (Cancelar / Sair); confirming ends the session (see [Authentication](#authentication)), goes back to the login screen and shows "Você saiu da conta".
+
 Webview and external link urls may contain `{user.name}`, `{user.firstName}`, `{user.agency}` and `{user.account}` placeholders, which the app fills (url-encoded) with the logged-in user. A menu with an unknown placeholder is dropped. Items with an unknown `type`, `kind` or `action` are ignored, so the API can add new ones without breaking older app versions.
 
 Current behavior for data the app doesn't know:
 
 * A `page` menu whose `route` isn't registered in `navigationPages` is dropped.
 * An unknown icon name falls back to a generic icon (`AppIcons.fallback`, `Icons.apps`).
-* A drawer `tab` action whose route isn't a `page` menu in the bottom bar currently does nothing (the drawer just closes).
+* A drawer `tab` action whose route isn't registered in `navigationPages` is ignored (the drawer just closes).
 * A drawer `webview` or `external_link` url with an unknown placeholder shows a message instead of opening.
-* `logout` asks for confirmation, ends the session (see [Authentication](#authentication)) and goes back to the login screen.
 * If fewer than 2 menus are left, or none of them is a page or webview, the app shows an error with a retry button.
 
 ### Authentication
@@ -483,7 +513,9 @@ The API references native pages and icons by name, so the app must know them:
 3. Mirror both in [`rppay_admin`](https://github.com/ronipaschoal/rppay_admin), in `lib/core/constants/app_routes.dart` and `app_icons.dart`, so the panel offers them.
 4. **Webviews**: the host of every webview url must be in `WebViewConstants.allowedHosts` (`lib/core/constants/web_view_constants.dart`).
 
-> TODO: define a local persistence/cache strategy.
+### Offline cache
+
+The last successful `GET /menus` and `GET /drawer-items` responses are saved on the device (`LocalCache`, on top of `shared_preferences`; the raw JSON is stored, so a newer app version re-parses it with its own rules). On startup the app shows the cached menus and drawer items right away, if there are any, and then refreshes them from the API in the background; the "Sem conexão com o servidor" error screen only appears when there is no cache **and** the request fails. Whenever the app returns to the foreground, menus and drawer items are refreshed silently: if the API fails, what is on screen stays, and the selected tab is kept as long as it still exists. A successful response with fewer than 2 usable menus still shows the error above.
 
 ## 💡 Technical decisions
 
@@ -505,7 +537,7 @@ Some points that may be documented in the future:
 * [ ] Create requirements documentation
 * [x] Implement the data layer
 * [x] Define API
-* [ ] Implement local persistence
+* [x] Implement local persistence (offline cache of menus and drawer items)
 * [x] Add unit tests
 * [x] Add widget tests
 * [ ] Add integration tests
