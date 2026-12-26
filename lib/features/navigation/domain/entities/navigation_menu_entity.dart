@@ -1,3 +1,5 @@
+import 'package:equatable/equatable.dart';
+
 enum NavigationMenuType {
   /// Página nativa do app, identificada por [NavigationMenuEntity.route].
   page,
@@ -9,7 +11,7 @@ enum NavigationMenuType {
   drawer,
 }
 
-class NavigationMenuEntity {
+class NavigationMenuEntity extends Equatable {
   final String label;
 
   /// Nome do ícone; o app traduz para um ícone conhecido.
@@ -29,4 +31,7 @@ class NavigationMenuEntity {
     this.route,
     this.url,
   });
+
+  @override
+  List<Object?> get props => [label, icon, type, route, url];
 }

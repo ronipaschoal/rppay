@@ -1,3 +1,5 @@
+import 'package:equatable/equatable.dart';
+
 enum DrawerItemKind {
   /// Linha clicável, com [DrawerItemEntity.action].
   item,
@@ -26,7 +28,7 @@ enum DrawerItemAction {
   logout,
 }
 
-class DrawerItemEntity {
+class DrawerItemEntity extends Equatable {
   final DrawerItemKind kind;
 
   /// Preenchido em `item` e `section`.
@@ -52,4 +54,7 @@ class DrawerItemEntity {
     this.action,
     this.actionValue,
   });
+
+  @override
+  List<Object?> get props => [kind, label, icon, color, action, actionValue];
 }

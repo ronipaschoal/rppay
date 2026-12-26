@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 import 'package:rppay/app/app.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:webview_page/testing.dart';
 import 'package:webview_page/webview_page.dart';
 
@@ -60,6 +61,7 @@ void main() {
     WidgetTester tester,
   ) async {
     FakeWebViewPlatform.install();
+    SharedPreferences.setMockInitialValues({});
     await http.runWithClient(() async {
       await tester.pumpWidget(const App());
 
