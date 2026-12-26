@@ -434,5 +434,18 @@ void main() {
         ),
       ],
     );
+
+    test('selectPage diz se a página está na barra', () async {
+      final cubit = buildCubit();
+      expect(cubit.selectPage('home'), false); // Menus ainda não carregados.
+
+      await cubit.loadMenus();
+      expect(cubit.selectPage('pix'), true);
+      expect((cubit.state as NavigationSuccessState).currentIndex, 1);
+      expect(cubit.selectPage('pix'), true); // Já selecionada.
+      expect(cubit.selectPage('cards'), false);
+      expect((cubit.state as NavigationSuccessState).currentIndex, 1);
+      await cubit.close();
+    });
   });
 }

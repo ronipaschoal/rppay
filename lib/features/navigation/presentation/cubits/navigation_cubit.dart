@@ -144,14 +144,15 @@ class NavigationCubit extends Cubit<NavigationState> {
   }
 
   /// Seleciona a aba da página nativa [route], independente da posição
-  /// definida pela API.
-  void selectPage(String route) {
+  /// definida pela API. Retorna `false` se essa página não estiver na barra.
+  bool selectPage(String route) {
     final current = state;
-    if (current is! NavigationSuccessState) return;
-    changeTab(
-      current.menus.indexWhere(
-        (menu) => menu.type == NavigationMenuType.page && menu.route == route,
-      ),
+    if (current is! NavigationSuccessState) return false;
+    final index = current.menus.indexWhere(
+      (menu) => menu.type == NavigationMenuType.page && menu.route == route,
     );
+    if (index == -1) return false;
+    changeTab(index);
+    return true;
   }
 }
