@@ -373,12 +373,17 @@ The tests live in `test/`, mirroring the structure of `lib/` (e.g. `lib/features
 
 ## 🔄 CI/CD
 
-The `.github/workflows/main.yaml` workflow runs on push and pull request to `main`, and can also be run manually:
+Branch flow: **feature → `dev` → `main`**. Feature branches open pull requests to `dev`; a release is a pull request from `dev` to `main`.
 
-1. **Build**: with Flutter 3.44.0, runs `flutter pub get`, `flutter test` and `flutter build web --release`, and uploads `build/web` as an artifact.
-2. **Deploy** (only outside pull requests): uploads `build/web` via FTP.
+| Branch | GitHub environment | App | Admin | API |
+| --- | --- | --- | --- | --- |
+| `main` | `production` | https://rppay.ronipaschoal.com.br | https://admin.rppay.ronipaschoal.com.br | https://api.rppay.ronipaschoal.com.br |
+| `dev` | `development` | https://dev.rppay.ronipaschoal.com.br | https://dev.admin.rppay.ronipaschoal.com.br | https://dev.api.rppay.ronipaschoal.com.br |
 
-The artifact is uploaded with `include-hidden-files: true`, because `actions/upload-artifact` skips dotfiles by default and `build/web` contains `.htaccess`.
+The `.github/workflows/main.yaml` workflow runs on push and pull request to `main` and `dev`, and can also be run manually:
+
+1. **Test and Build** (every run): with Flutter 3.44.0, runs `flutter pub get`, `flutter test` and `flutter build web --release`.
+2. **Deploy** (only on push or manual run on `main` or `dev`): uses the branch's GitHub environment (`main` → `production`, `dev` → `development`), builds again with `--dart-define=API_BASE_URL` from the environment, adjusts `build/web/.htaccess` for the environment (see below) and uploads `build/web` via FTP. Two deploys to the same environment never run at the same time.
 
 ### `web/.htaccess`
 
@@ -389,13 +394,18 @@ The artifact is uploaded with `include-hidden-files: true`, because `actions/upl
 * sets `Content-Security-Policy: frame-ancestors 'self' https://admin.rppay.ronipaschoal.com.br`, so only the app itself and the [`rppay_admin`](https://github.com/ronipaschoal/rppay_admin) panel, whose simulator embeds the app in an iframe, can frame it;
 * disables directory listing and blocks downloading the FTP deploy state file.
 
-### GitHub Actions secrets
+The file in the repository is the **production** version. Before the upload, the deploy job replaces the admin origin in `frame-ancestors` with the origin of the environment's `ADMIN_URL`, and fails if the production text is not found (so a change to the file without updating the workflow is caught). On `development` it also adds `X-Robots-Tag: noindex, nofollow`.
 
-| Secret | Example |
-| --- | --- |
-| `FTP_SERVER`, `FTP_USERNAME`, `FTP_PASSWORD` | FTP account for the app's hosting folder |
+### GitHub Actions secrets and variables
 
-The build uses the default `API_BASE_URL`.
+| Name | Kind | Where | Value |
+| --- | --- | --- | --- |
+| `FTP_SERVER` | secret | repository (shared) | FTP host |
+| `FTP_USERNAME`, `FTP_PASSWORD` | secret | repository (production) and `development` environment | FTP account of each site's folder |
+| `API_BASE_URL` | variable | `development` environment (optional in `production`) | API address |
+| `ADMIN_URL` | variable | `development` environment (optional in `production`) | Admin address, allowed in `frame-ancestors` |
+
+Secrets and variables set in the environment override the repository ones. Without the variables, the production addresses are used; a `development` deploy without them fails, so it never points at the production API.
 
 ## 🌐 API and data
 
