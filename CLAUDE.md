@@ -19,6 +19,8 @@ flutter test --plain-name "test name"  # run a single test by name
 
 Flutter SDK: 3.44, Dart SDK: `^3.12.0` (see `pubspec.yaml`).
 
+App icon: the 1024×1024 sources in `assets/icon/` (`icon.png` full/opaque, `icon_foreground.png` + `icon_background.png` for the Android adaptive icon, `icon_monochrome.png` for Android 13 themed icons) reproduce the splash logo (wallet glyph on a white rounded square over the primary → primaryDark gradient). `flutter_launcher_icons` is configured in `pubspec.yaml`; run `dart run flutter_launcher_icons` after changing them, commit the generated Android/iOS/web/macOS/Windows files, and discard its edit to `ios/Runner.xcodeproj/project.pbxproj` (it breaks `ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS`). If the logo changes, update the icon sources too and keep the README's "App icon" section in sync.
+
 ## CI
 
 Branch flow: feature → `dev` → `main` (feature PRs target `dev`; a release is a PR `dev` → `main`). `main` deploys production (`rppay.ronipaschoal.com.br`, admin `admin.rppay…`, API `api.rppay…`); `dev` deploys development (`dev.rppay.ronipaschoal.com.br`, `dev.admin.rppay…`, `dev.api.rppay…`).

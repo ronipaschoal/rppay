@@ -1,11 +1,11 @@
 {
-    "name": "rppay",
-    "short_name": "rppay",
+    "name": "RP Pay",
+    "short_name": "RP Pay",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#1E88E5",
+    "theme_color": "#1E88E5",
+    "description": "RP Pay: fictional payments app built as a Flutter study project.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [
