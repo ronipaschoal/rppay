@@ -6,7 +6,10 @@ import 'package:http/http.dart' as http;
 class ApiException implements Exception {
   final String message;
 
-  const ApiException(this.message);
+  /// Status HTTP da resposta, quando o erro veio da API.
+  final int? statusCode;
+
+  const ApiException(this.message, {this.statusCode});
 
   @override
   String toString() => message;
@@ -47,7 +50,10 @@ class ApiClient {
           .get(Uri.parse('$baseUrl$path'))
           .timeout(_timeout);
       if (response.statusCode != 200) {
-        throw ApiException('Erro ${response.statusCode} ao acessar $path');
+        throw ApiException(
+          'Erro ${response.statusCode} ao acessar $path',
+          statusCode: response.statusCode,
+        );
       }
       final body = jsonDecode(utf8.decode(response.bodyBytes));
       if (body is! List) {

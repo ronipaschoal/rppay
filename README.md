@@ -109,6 +109,9 @@ lib/
 │   ├── network/
 │   │   └── api_client.dart                    # rppay_api client (GET/POST, API_BASE_URL)
 │   │
+│   ├── preview/
+│   │   └── preview_mode.dart                  # ?preview=<token> of the admin simulator (draft menus)
+│   │
 │   ├── storage/
 │   │   ├── local_cache.dart                   # Last API responses, to open offline
 │   │   └── secure_storage.dart                # Secure storage (session token)
@@ -445,7 +448,7 @@ flutter test
 The tests live in `test/`, mirroring the structure of `lib/` (e.g. `lib/features/home/presentation/cubits/home_cubit.dart` → `test/features/home/presentation/cubits/home_cubit_test.dart`):
 
 * **Cubits** are tested with `bloc_test` against hand-written fake repositories that implement the feature's abstract repository.
-* **API repositories** (`navigation`, `drawer`, `auth`) and `ApiClient` are tested with `MockClient` from `package:http/testing.dart`, passed through `ApiClient(client: ...)`.
+* **API repositories** (`navigation`, `drawer`, `auth`) and `ApiClient` are tested with `MockClient` (including the draft preview: `?preview=` query, no cache, `401` → expired preview) from `package:http/testing.dart`, passed through `ApiClient(client: ...)`.
 * **Models and entities** are tested directly (JSON parsing, `{user.*}` placeholders).
 * **Auth**: cubits and the login/register screens use `FakeAuthRepository` from `test/helpers/fake_auth.dart`; `withAuth(...)` wraps a page with the `AuthRepository` and a logged-in `AuthCubit`, as `App` provides them.
 * **Widget tests** (`widget_test.dart`, `core/widgets/device_frame_test.dart`, `features/drawer/presentation/views/app_drawer_test.dart`, `features/navigation/presentation/views/`): `widget_test.dart` pumps `App(authRepository: FakeAuthRepository(...))` and checks the gate after `SplashPage` (stored session → `MainNavigationPage`; none, expired or rejected by `/auth/me` → `LoginPage`), login, registration and logout; the others cover the drawer rendering, every drawer action, the offline cache and the refresh on resume. Tests that build `MainNavigationPage` call `FakeWebViewPlatform.install()` (from `package:webview_page/testing.dart`), run inside `http.runWithClient(..., () => mockClient)` so the API calls hit a `MockClient`, and call `SharedPreferences.setMockInitialValues(...)` for the cache. External links use a fake `UrlLauncherPlatform`.
@@ -566,6 +569,15 @@ The API references native pages and icons by name, so the app must know them:
 ### Offline cache
 
 The last successful `GET /menus` and `GET /drawer-items` responses are saved on the device (`LocalCache`, on top of `shared_preferences`; the raw JSON is stored, so a newer app version re-parses it with its own rules). On startup the app shows the cached menus and drawer items right away, if there are any, and then refreshes them from the API in the background; the "Sem conexão com o servidor" error screen only appears when there is no cache **and** the request fails. Whenever the app returns to the foreground, menus and drawer items are refreshed silently: if the API fails, what is on screen stays, and the selected tab is kept as long as it still exists. A successful response with fewer than 2 usable menus still shows the error above.
+
+### Draft preview (admin simulator)
+
+The menus and drawer items are edited as drafts in [`rppay_admin`](https://github.com/ronipaschoal/rppay_admin) and only reach `GET /menus` and `GET /drawer-items` once published. To show the draft, the admin simulator opens the web app with `?preview=<token>` in the url (a read-only token from `rppay_api`, valid for 1 hour):
+
+* `PreviewMode.token` (`lib/core/preview/preview_mode.dart`) reads `preview` from `Uri.base` once, at startup, **on web only** (mobile builds never enter preview mode).
+* With a token, `NavigationRepositoryImpl` and `DrawerRepositoryImpl` call `GET /menus?preview=<token>` and `GET /drawer-items?preview=<token>` and **don't read or write the offline cache**, so draft items never leak into the normal cache.
+* If the API answers `401` (expired or invalid token) the app shows "Pré-visualização expirada — recarregue o simulador" (the API never falls back to the published version). The simulator gets a new token before the old one expires and reloads the app by itself.
+* Login is still required inside the simulator: it is the real app, and the account is an app account (not the admin's). On web the session is kept in the browser storage of the iframe, which browsers keep separate per embedding site, so logging in inside the simulator doesn't affect the app opened directly (and vice versa).
 
 ## 💡 Technical decisions
 
