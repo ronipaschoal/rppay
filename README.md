@@ -27,6 +27,10 @@ Currently, the project includes:
 * Webview tabs and drawer items, opened with [`webview_page`](https://github.com/ronipaschoal/webview_page) and restricted to an allowlist of hosts
 * `{user.*}` placeholders in webview and link urls, filled with the logged-in user's data
 * Phone frame on wide screens (`DeviceFrame`): from 600px wide, the app is drawn at phone size (390×844) inside a simulated phone, scaled down in short windows
+* Offline cache of the menus and drawer items, so the app opens without a connection (see [Offline cache](#offline-cache))
+* Draft preview: inside the [`rppay_admin`](https://github.com/ronipaschoal/rppay_admin) simulator the app shows the unpublished version of the menus (see [Draft preview](#draft-preview-admin-simulator))
+* Portrait only on Android and iOS (see [Platform settings](#platform-settings))
+* Android `prod` and `dev` flavors that can be installed side by side (see [Android flavors](#android-flavors)), with a launcher icon that reproduces the splash logo
 
 New features and improvements will be added as the study evolves.
 
@@ -46,11 +50,13 @@ rppay (app) ──GET /menus, /drawer-items──▶ rppay_api ◀──/admin/.
      └────────────────────────────── simulator iframe ──────────────────────────────┘
 ```
 
-| | URL |
-| --- | --- |
-| App | [`https://rppay.ronipaschoal.com.br`](https://rppay.ronipaschoal.com.br) |
-| Admin panel | [`https://admin.rppay.ronipaschoal.com.br`](https://admin.rppay.ronipaschoal.com.br) |
-| API | [`https://api.rppay.ronipaschoal.com.br`](https://api.rppay.ronipaschoal.com.br) |
+| | Production (`main`) | Development (`dev`) |
+| --- | --- | --- |
+| App | [`https://rppay.ronipaschoal.com.br`](https://rppay.ronipaschoal.com.br) | [`https://dev.rppay.ronipaschoal.com.br`](https://dev.rppay.ronipaschoal.com.br) |
+| Admin panel | [`https://admin.rppay.ronipaschoal.com.br`](https://admin.rppay.ronipaschoal.com.br) | [`https://dev.admin.rppay.ronipaschoal.com.br`](https://dev.admin.rppay.ronipaschoal.com.br) |
+| API | [`https://api.rppay.ronipaschoal.com.br`](https://api.rppay.ronipaschoal.com.br) | [`https://dev.api.rppay.ronipaschoal.com.br`](https://dev.api.rppay.ronipaschoal.com.br) |
+
+Each environment has its own API and database, so menus, drawer items and app accounts are separate between production and development (see [CI/CD](#-cicd)).
 
 ## 🖼️ Screenshots
 
@@ -403,6 +409,12 @@ The APKs land in `build/app/outputs/flutter-apk/app-prod-release.apk` and `app-d
 
 > ℹ️ Flavors are **Android only**. iOS, macOS, web, Windows and Linux have no flavors and are built without `--flavor` (the web CI build is unchanged). `default-flavor: prod` in `pubspec.yaml` is deliberately not used: Flutter applies it to iOS/macOS too, which then look for a `prod` Xcode scheme and fail.
 
+### Platform settings
+
+* **Portrait only**: `main.dart` calls `lockPortrait()` (`lib/app/orientation.dart`, `SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp])`), and the native configuration declares portrait too: `android:screenOrientation="portrait"` in `android/app/src/main/AndroidManifest.xml`, and only `UIInterfaceOrientationPortrait` in `ios/Runner/Info.plist` (iPhone and iPad, with `UIRequiresFullScreen`). It has no effect on web.
+* **iOS**: minimum deployment target **15.0** (`IPHONEOS_DEPLOYMENT_TARGET` in `ios/Runner.xcodeproj/project.pbxproj`).
+* **Android webview text zoom**: webviews (bottom bar tabs and drawer pages) are opened with `androidTextZoom: WebViewConstants.androidTextZoom`, fixed at `100` (%). Without it, the Android WebView applied the system font size (e.g. 85%) to the page, and Flutter web pages inside it stopped drawing texts and icons (only the shapes appeared). The user's font size still applies to the native app.
+
 ### App icon
 
 The launcher icon reproduces the splash logo (`lib/features/splash/presentation/views/splash_view.dart`): the blue `Icons.account_balance_wallet_rounded` glyph on a white rounded square over the `AppColors.primary` → `AppColors.primaryDark` gradient. The 1024×1024 source images live in `assets/icon/`:
@@ -445,13 +457,14 @@ flutter analyze
 flutter test
 ```
 
-The tests live in `test/`, mirroring the structure of `lib/` (e.g. `lib/features/home/presentation/cubits/home_cubit.dart` → `test/features/home/presentation/cubits/home_cubit_test.dart`):
+There are 187 tests, in `test/`, mirroring the structure of `lib/` (e.g. `lib/features/home/presentation/cubits/home_cubit.dart` → `test/features/home/presentation/cubits/home_cubit_test.dart`):
 
 * **Cubits** are tested with `bloc_test` against hand-written fake repositories that implement the feature's abstract repository.
 * **API repositories** (`navigation`, `drawer`, `auth`) and `ApiClient` are tested with `MockClient` (including the draft preview: `?preview=` query, no cache, `401` → expired preview) from `package:http/testing.dart`, passed through `ApiClient(client: ...)`.
 * **Models and entities** are tested directly (JSON parsing, `{user.*}` placeholders).
 * **Auth**: cubits and the login/register screens use `FakeAuthRepository` from `test/helpers/fake_auth.dart`; `withAuth(...)` wraps a page with the `AuthRepository` and a logged-in `AuthCubit`, as `App` provides them.
 * **Widget tests** (`widget_test.dart`, `core/widgets/device_frame_test.dart`, `features/drawer/presentation/views/app_drawer_test.dart`, `features/navigation/presentation/views/`): `widget_test.dart` pumps `App(authRepository: FakeAuthRepository(...))` and checks the gate after `SplashPage` (stored session → `MainNavigationPage`; none, expired or rejected by `/auth/me` → `LoginPage`), login, registration and logout; the others cover the drawer rendering, every drawer action, the offline cache and the refresh on resume. Tests that build `MainNavigationPage` call `FakeWebViewPlatform.install()` (from `package:webview_page/testing.dart`), run inside `http.runWithClient(..., () => mockClient)` so the API calls hit a `MockClient`, and call `SharedPreferences.setMockInitialValues(...)` for the cache. External links use a fake `UrlLauncherPlatform`.
+* **Platform settings**: `app/orientation_test.dart` checks `lockPortrait()` and that the Android manifest and the iOS `Info.plist` only declare portrait; `core/constants/web_view_constants_test.dart` and `main_navigation_view_test.dart` check the fixed Android text zoom in the bottom bar and drawer webviews.
 
 ## 🔄 CI/CD
 
@@ -577,6 +590,7 @@ The menus and drawer items are edited as drafts in [`rppay_admin`](https://githu
 * `PreviewMode.token` (`lib/core/preview/preview_mode.dart`) reads `preview` from `Uri.base` once, at startup, **on web only** (mobile builds never enter preview mode).
 * With a token, `NavigationRepositoryImpl` and `DrawerRepositoryImpl` call `GET /menus?preview=<token>` and `GET /drawer-items?preview=<token>` and **don't read or write the offline cache**, so draft items never leak into the normal cache.
 * If the API answers `401` (expired or invalid token) the app shows "Pré-visualização expirada — recarregue o simulador" (the API never falls back to the published version). The simulator gets a new token before the old one expires and reloads the app by itself.
+* The draft only exists for the app of the **same environment** as the admin panel (the token belongs to that panel's API): the production admin previews the production app, the dev admin the dev app. With the other environment's app selected, the simulator shows its published version.
 * Login is still required inside the simulator: it is the real app, and the account is an app account (not the admin's). On web the session is kept in the browser storage of the iframe, which browsers keep separate per embedding site, so logging in inside the simulator doesn't affect the app opened directly (and vice versa).
 
 ## 💡 Technical decisions
