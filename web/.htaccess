@@ -15,9 +15,10 @@ Options -Indexes
     Header always set X-Content-Type-Options "nosniff"
     Header always set Referrer-Policy "strict-origin-when-cross-origin"
     # O app é embutido pelo simulador do admin, então só ele (e o próprio
-    # site) pode colocá-lo num iframe. Sem X-Frame-Options de propósito:
-    # ele não aceita uma lista de origens.
-    Header always set Content-Security-Policy "frame-ancestors 'self' https://admin.rppay.ronipaschoal.com.br"
+    # site) pode colocá-lo num iframe: o admin de produção e o de dev, em
+    # qualquer ambiente (cada simulador alterna entre os dois apps). Sem
+    # X-Frame-Options de propósito: ele não aceita uma lista de origens.
+    Header always set Content-Security-Policy "frame-ancestors 'self' https://admin.rppay.ronipaschoal.com.br https://dev.admin.rppay.ronipaschoal.com.br"
     # HSTS só vale (e só é enviado) em respostas HTTPS.
     Header always set Strict-Transport-Security "max-age=31536000" "expr=%{HTTPS} == 'on'"
 </IfModule>

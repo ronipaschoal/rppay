@@ -1,5 +1,6 @@
 import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:rppay/core/preview/preview_mode.dart';
 import 'package:rppay/features/drawer/domain/entities/drawer_item_entity.dart';
 import 'package:rppay/features/drawer/domain/repositories/drawer_repository.dart';
 import 'package:rppay/features/drawer/presentation/cubits/drawer_cubit.dart';
@@ -108,6 +109,22 @@ void main() {
       seed: () => const DrawerSuccessState(items),
       act: (cubit) => cubit.refresh(),
       expect: () => <DrawerState>[],
+    );
+
+    blocTest<DrawerCubit, DrawerState>(
+      'pré-visualização expirada mostra a mensagem do simulador',
+      build: () => DrawerCubit(
+        repository: _FakeDrawerRepository(
+          error: const PreviewExpiredException(),
+        ),
+      ),
+      act: (cubit) => cubit.loadItems(),
+      expect: () => [
+        const DrawerLoadingState(),
+        const DrawerErrorState(
+          'Pré-visualização expirada — recarregue o simulador',
+        ),
+      ],
     );
   });
 }

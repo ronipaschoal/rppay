@@ -1,5 +1,6 @@
 import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:rppay/core/preview/preview_mode.dart';
 import 'package:rppay/features/navigation/domain/entities/navigation_menu_entity.dart';
 import 'package:rppay/features/navigation/domain/repositories/navigation_repository.dart';
 import 'package:rppay/features/navigation/presentation/cubits/navigation_cubit.dart';
@@ -92,6 +93,24 @@ void main() {
       expect: () => [
         const NavigationLoadingState(),
         const NavigationSuccessState(user: user, menus: menus, currentIndex: 0),
+      ],
+    );
+
+    blocTest<NavigationCubit, NavigationState>(
+      'pré-visualização expirada mostra a mensagem do simulador',
+      build: () => NavigationCubit(
+        repository: _FakeNavigationRepository(
+          error: const PreviewExpiredException(),
+        ),
+        userRepository: _FakeUserRepository(),
+        pageRoutes: pageRoutes,
+      ),
+      act: (cubit) => cubit.loadMenus(),
+      expect: () => [
+        const NavigationLoadingState(),
+        const NavigationErrorState(
+          'Pré-visualização expirada — recarregue o simulador',
+        ),
       ],
     );
 

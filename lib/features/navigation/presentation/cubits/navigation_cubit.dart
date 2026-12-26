@@ -1,4 +1,5 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
+import '../../../../core/preview/preview_mode.dart';
 import '../../../user/domain/entities/user_entity.dart';
 import '../../../user/domain/repositories/user_repository.dart';
 import '../../domain/entities/navigation_menu_entity.dart';
@@ -52,8 +53,14 @@ class NavigationCubit extends Cubit<NavigationState> {
       }
     } on ParallelWaitError catch (e) {
       final (menusError, userError) = e.errors;
-      final error = menusError ?? userError;
-      _emitError('Erro ao carregar menus: ${error?.error}');
+      final error = (menusError ?? userError)?.error;
+      _emitError(
+        error is PreviewExpiredException
+            ? error.message
+            : 'Erro ao carregar menus: $error',
+      );
+    } on PreviewExpiredException catch (e) {
+      _emitError(e.message);
     } catch (e) {
       _emitError('Erro ao carregar menus: ${e.toString()}');
     }

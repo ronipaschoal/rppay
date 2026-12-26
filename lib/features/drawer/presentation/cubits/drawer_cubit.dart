@@ -1,4 +1,5 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
+import '../../../../core/preview/preview_mode.dart';
 import '../../domain/repositories/drawer_repository.dart';
 import 'drawer_state.dart';
 
@@ -35,7 +36,13 @@ class DrawerCubit extends Cubit<DrawerState> {
       if (!isClosed) emit(DrawerSuccessState(items));
     } catch (e) {
       if (isClosed || state is DrawerSuccessState) return;
-      emit(DrawerErrorState('Erro ao carregar o menu: ${e.toString()}'));
+      emit(
+        DrawerErrorState(
+          e is PreviewExpiredException
+              ? e.message
+              : 'Erro ao carregar o menu: ${e.toString()}',
+        ),
+      );
     }
   }
 }
