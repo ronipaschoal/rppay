@@ -7,6 +7,7 @@ import 'package:http/testing.dart';
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 import 'package:rppay/features/navigation/presentation/views/main_navigation_view.dart';
 import 'package:rppay/features/pix/presentation/views/pix_view.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
 import 'package:webview_page/testing.dart';
 import 'package:webview_page/webview_page.dart';
@@ -115,6 +116,7 @@ void main() {
 
   setUp(() {
     FakeWebViewPlatform.install();
+    SharedPreferences.setMockInitialValues({});
     launcher = _FakeUrlLauncher();
     UrlLauncherPlatform.instance = launcher;
     menuRequests = 0;

@@ -24,6 +24,9 @@ class _FakeDrawerRepository implements DrawerRepository {
     if (error != null) throw error!;
     return items;
   }
+
+  @override
+  Future<List<DrawerItemEntity>?> getCachedItems() async => null;
 }
 
 const _pix = DrawerItemEntity(
