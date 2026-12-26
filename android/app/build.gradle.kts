@@ -25,6 +25,25 @@ android {
         versionName = flutter.versionName
     }
 
+    // Produção e desenvolvimento lado a lado no mesmo aparelho: o dev ganha
+    // o sufixo ".dev" no applicationId, outro nome (${appName} no
+    // AndroidManifest.xml) e o ícone com o selo DEV (src/dev/res). O
+    // namespace (pacote do código) não muda.
+    // `--flavor` é obrigatório no Android (o `default-flavor` do pubspec
+    // quebraria iOS/macOS, que não têm esquemas Xcode por flavor).
+    flavorDimensions += "env"
+    productFlavors {
+        create("prod") {
+            dimension = "env"
+            manifestPlaceholders["appName"] = "RP Pay"
+        }
+        create("dev") {
+            dimension = "env"
+            applicationIdSuffix = ".dev"
+            manifestPlaceholders["appName"] = "RP Pay Dev"
+        }
+    }
+
     buildTypes {
         release {
             // TODO: Add your own signing config for the release build.
