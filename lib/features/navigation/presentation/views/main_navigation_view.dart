@@ -174,6 +174,7 @@ class _MainNavigationViewState extends State<MainNavigationView> {
               url: url,
               title: item.label,
               allowedHosts: WebViewConstants.allowedHosts,
+              androidTextZoom: WebViewConstants.androidTextZoom,
               errorBuilder: (context, error, retry) => _ErrorMessage(
                 message: 'Não foi possível carregar a página',
                 onRetry: retry,
@@ -221,6 +222,7 @@ Widget _pageFor(NavigationMenuEntity menu, {required bool isSelected}) {
         url: url,
         title: menu.label,
         allowedHosts: WebViewConstants.allowedHosts,
+        androidTextZoom: WebViewConstants.androidTextZoom,
         // Abas escondidas no IndexedStack não devem capturar o botão voltar.
         handleBackNavigation: isSelected,
         errorBuilder: (context, error, retry) => _ErrorMessage(
