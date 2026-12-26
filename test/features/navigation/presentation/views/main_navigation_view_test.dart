@@ -4,9 +4,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:rppay/core/constants/web_view_constants.dart';
 import 'package:rppay/features/navigation/presentation/views/main_navigation_view.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:webview_page/testing.dart';
+import 'package:webview_page/webview_page.dart';
 
 import '../../../../helpers/fake_auth.dart';
 
@@ -164,5 +166,76 @@ void main() {
 
     expect(find.byType(NavigationBar), findsOneWidget);
     expect(find.textContaining('Sem conexão'), findsNothing);
+  });
+
+  group('zoom de texto das webviews', () {
+    const cardUrl = 'https://webview.ronipaschoal.com.br/rppay/card';
+    const helpUrl = 'https://webview.ronipaschoal.com.br/rppay/help';
+    final api = MockClient((request) async {
+      return switch (request.url.path) {
+        '/menus' => _json([
+          {'type': 'page', 'label': 'Home', 'icon': 'home', 'route': 'home'},
+          {
+            'type': 'webview',
+            'label': 'Card',
+            'icon': 'credit_card',
+            'url': cardUrl,
+          },
+          {'type': 'drawer', 'label': 'Menu', 'icon': 'menu'},
+        ]),
+        '/drawer-items' => _json([
+          {
+            'kind': 'item',
+            'label': 'Ajuda',
+            'icon': 'help',
+            'action': 'webview',
+            'actionValue': helpUrl,
+          },
+        ]),
+        _ => http.Response('', 404),
+      };
+    });
+
+    WebViewPage webViewFor(WidgetTester tester, String url) => tester
+        .widgetList<WebViewPage>(find.byType(WebViewPage))
+        .singleWhere((page) => page.url == url);
+
+    setUp(() => SharedPreferences.setMockInitialValues({}));
+
+    testWidgets('a aba webview da barra usa o zoom fixo', (tester) async {
+      await http.runWithClient(() async {
+        await tester.pumpWidget(
+          withAuth(const MainNavigationPage(user: testUser)),
+        );
+        await _load(tester);
+        await tester.tap(find.text('Card'));
+        await _load(tester);
+      }, () => api);
+
+      expect(webViewFor(tester, cardUrl).androidTextZoom, 100);
+      expect(
+        webViewFor(tester, cardUrl).androidTextZoom,
+        WebViewConstants.androidTextZoom,
+      );
+    });
+
+    testWidgets('a webview aberta pelo drawer usa o zoom fixo', (tester) async {
+      await http.runWithClient(() async {
+        await tester.pumpWidget(
+          withAuth(const MainNavigationPage(user: testUser)),
+        );
+        await _load(tester);
+        await tester.tap(find.text('Menu'));
+        await _load(tester);
+        await tester.tap(find.text('Ajuda'));
+        await _load(tester);
+      }, () => api);
+
+      expect(webViewFor(tester, helpUrl).androidTextZoom, 100);
+      expect(
+        webViewFor(tester, helpUrl).androidTextZoom,
+        WebViewConstants.androidTextZoom,
+      );
+    });
   });
 }
