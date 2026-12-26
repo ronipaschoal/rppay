@@ -261,6 +261,9 @@ lib/
 │               └── pix_view.dart              # Pix actions interface
 │
 └── main.dart                                  # 🎬 Application entry point (runs App)
+
+assets/
+└── icon/                                      # 🎨 Launcher icon sources (see App icon)
 ```
 
 ### Layer organization
@@ -370,6 +373,25 @@ flutter run -d chrome --dart-define=API_BASE_URL=http://127.0.0.1:8000
 ```
 
 > ⚠️ `http://127.0.0.1:8000` works on web and desktop. On the Android emulator the host machine is `10.0.2.2`, not `127.0.0.1`. Android and iOS also block cleartext HTTP by default, so to use a local API run on web/desktop or serve it over https.
+
+### App icon
+
+The launcher icon reproduces the splash logo (`lib/features/splash/presentation/views/splash_view.dart`): the blue `Icons.account_balance_wallet_rounded` glyph on a white rounded square over the `AppColors.primary` → `AppColors.primaryDark` gradient. The 1024×1024 source images live in `assets/icon/`:
+
+| File | Usage |
+| ---- | ----- |
+| `icon.png` | Full icon (opaque): iOS, web, macOS, Windows and legacy Android |
+| `icon_foreground.png` | Android adaptive icon foreground (transparent, inside the safe zone) |
+| `icon_background.png` | Android adaptive icon background (the gradient) |
+| `icon_monochrome.png` | Android 13+ themed icon (white glyph on transparent) |
+
+The [`flutter_launcher_icons`](https://pub.dev/packages/flutter_launcher_icons) configuration is in `pubspec.yaml`. After changing those images, regenerate the platform icons with:
+
+```bash
+dart run flutter_launcher_icons
+```
+
+> ⚠️ The generator rewrites `ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS` in `ios/Runner.xcodeproj/project.pbxproj` to `AppIcon`; discard that change (`git checkout ios/Runner.xcodeproj/project.pbxproj`).
 
 ### Dart/Flutter MCP (optional, for Claude Code)
 
