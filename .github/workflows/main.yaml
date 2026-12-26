@@ -83,9 +83,10 @@ jobs:
         run: flutter build web --release --dart-define=API_BASE_URL="$API_BASE_URL"
 
       - name: Adjust .htaccess for the environment
-        # web/.htaccess é a versão de produção. Aqui a origem do admin no
-        # frame-ancestors é trocada pela do environment; se o texto de
-        # produção não estiver no arquivo, o passo falha.
+        # web/.htaccess é a versão de produção. O frame-ancestors aceita o
+        # admin de produção e o de dev em qualquer ambiente; aqui recebe
+        # também a origem de ADMIN_URL, se for outra. Se o texto de produção
+        # não estiver no arquivo, o passo falha.
         run: |
           set -euo pipefail
           file=build/web/.htaccess
@@ -98,8 +99,13 @@ jobs:
             [ "$1" = "$2" ] && return 0
             FROM="$1" TO="$2" python3 -c 'import os,sys;p=sys.argv[1];s=open(p).read();open(p,"w").write(s.replace(os.environ["FROM"],os.environ["TO"]))' "$file"
           }
-          replace "frame-ancestors 'self' https://admin.rppay.ronipaschoal.com.br\"" \
-                  "frame-ancestors 'self' $(origin "$ADMIN_URL")\""
+          admins=""
+          for u in https://admin.rppay.ronipaschoal.com.br https://dev.admin.rppay.ronipaschoal.com.br "$ADMIN_URL"; do
+            o=$(origin "$u")
+            case " $admins " in *" $o "*) ;; *) admins="${admins:+$admins }$o" ;; esac
+          done
+          replace "frame-ancestors 'self' https://admin.rppay.ronipaschoal.com.br https://dev.admin.rppay.ronipaschoal.com.br\"" \
+                  "frame-ancestors 'self' $admins\""
           if [ "$DEPLOY_ENV" = "development" ]; then
             printf '\n# Desenvolvimento: fora dos buscadores.\n<IfModule mod_headers.c>\n    Header always set X-Robots-Tag "noindex, nofollow"\n</IfModule>\n' >> "$file"
           fi

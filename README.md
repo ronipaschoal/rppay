@@ -473,10 +473,10 @@ The `.github/workflows/main.yaml` workflow runs on push and pull request to `mai
 
 * redirects HTTP to HTTPS (except `/.well-known/`, used by the certificate validation);
 * sends HSTS (`Strict-Transport-Security`, only on HTTPS responses) and the `X-Content-Type-Options` / `Referrer-Policy` security headers;
-* sets `Content-Security-Policy: frame-ancestors 'self' https://admin.rppay.ronipaschoal.com.br`, so only the app itself and the [`rppay_admin`](https://github.com/ronipaschoal/rppay_admin) panel, whose simulator embeds the app in an iframe, can frame it;
+* sets `Content-Security-Policy: frame-ancestors 'self' https://admin.rppay.ronipaschoal.com.br https://dev.admin.rppay.ronipaschoal.com.br`, so only the app itself and the [`rppay_admin`](https://github.com/ronipaschoal/rppay_admin) panels, whose simulator embeds the app in an iframe, can frame it. Both panels are allowed in both environments, since each simulator switches between the production and the dev app. The two apps have separate accounts and sessions (separate APIs, and the browser keeps each origin's storage apart), so inside the simulator you log in separately in each one;
 * disables directory listing and blocks downloading the FTP deploy state file.
 
-The file in the repository is the **production** version. Before the upload, the deploy job replaces the admin origin in `frame-ancestors` with the origin of the environment's `ADMIN_URL`, and fails if the production text is not found (so a change to the file without updating the workflow is caught). On `development` it also adds `X-Robots-Tag: noindex, nofollow`.
+The file in the repository is the **production** version. Before the upload, the deploy job sets `frame-ancestors` to `'self'`, the production and dev admin origins and the origin of the environment's `ADMIN_URL` (without duplicates; with the expected values, the same line in both environments), and fails if the production text is not found (so a change to the file without updating the workflow is caught). On `development` it also adds `X-Robots-Tag: noindex, nofollow`.
 
 ### GitHub Actions secrets and variables
 
@@ -485,7 +485,7 @@ The file in the repository is the **production** version. Before the upload, the
 | `FTP_SERVER` | secret | repository (shared) | FTP host |
 | `FTP_USERNAME`, `FTP_PASSWORD` | secret | repository (production) and `development` environment | FTP account of each site's folder |
 | `API_BASE_URL` | variable | `development` environment (optional in `production`) | API address |
-| `ADMIN_URL` | variable | `development` environment (optional in `production`) | Admin address, allowed in `frame-ancestors` |
+| `ADMIN_URL` | variable | `development` environment (optional in `production`) | Admin address, allowed in `frame-ancestors` (besides the production and dev admins, always allowed) |
 
 Secrets and variables set in the environment override the repository ones. Without the variables, the production addresses are used; a `development` deploy without them fails, so it never points at the production API.
 
