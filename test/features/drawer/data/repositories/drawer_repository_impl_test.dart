@@ -3,12 +3,15 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:rppay/core/network/api_client.dart';
 import 'package:rppay/features/drawer/data/repositories/drawer_repository_impl.dart';
 import 'package:rppay/features/drawer/domain/entities/drawer_item_entity.dart';
 
 void main() {
   group('DrawerRepositoryImpl', () {
+    setUp(() => SharedPreferences.setMockInitialValues({}));
+
     test('getItems lê GET /drawer-items e descarta itens inválidos', () async {
       late Uri requested;
       final client = MockClient((request) async {
@@ -39,6 +42,64 @@ void main() {
         DrawerItemKind.item,
         DrawerItemKind.divider,
       ]);
+    });
+
+    test('getCachedItems é null antes da primeira leitura da API', () async {
+      final repository = DrawerRepositoryImpl(
+        api: ApiClient(
+          client: MockClient((_) async => http.Response('', 500)),
+          baseUrl: 'https://api.test',
+        ),
+      );
+
+      expect(await repository.getCachedItems(), isNull);
+    });
+
+    test('getItems salva a resposta, lida depois por getCachedItems', () async {
+      var online = true;
+      final client = MockClient((_) async {
+        if (!online) return http.Response('', 500);
+        return http.Response(
+          jsonEncode([
+            {'kind': 'divider'},
+          ]),
+          200,
+        );
+      });
+      final repository = DrawerRepositoryImpl(
+        api: ApiClient(client: client, baseUrl: 'https://api.test'),
+      );
+
+      final fromApi = await repository.getItems();
+      online = false;
+      final cached = await DrawerRepositoryImpl(
+        api: ApiClient(client: client, baseUrl: 'https://api.test'),
+      ).getCachedItems();
+
+      expect(cached, fromApi);
+      expect(cached, hasLength(1));
+    });
+
+    test('getItems com erro não apaga o cache', () async {
+      var online = true;
+      final client = MockClient((_) async {
+        if (!online) return http.Response('', 500);
+        return http.Response(
+          jsonEncode([
+            {'kind': 'divider'},
+          ]),
+          200,
+        );
+      });
+      final repository = DrawerRepositoryImpl(
+        api: ApiClient(client: client, baseUrl: 'https://api.test'),
+      );
+
+      await repository.getItems();
+      online = false;
+      await expectLater(repository.getItems(), throwsA(isA<ApiException>()));
+
+      expect(await repository.getCachedItems(), hasLength(1));
     });
   });
 }

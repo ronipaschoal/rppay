@@ -8,16 +8,22 @@ import 'package:rppay/features/user/domain/entities/user_entity.dart';
 import 'package:rppay/features/user/domain/repositories/user_repository.dart';
 
 class _FakeNavigationRepository implements NavigationRepository {
-  _FakeNavigationRepository({this.menus, this.error});
+  _FakeNavigationRepository({this.menus, this.error, this.cached});
 
-  final List<NavigationMenuEntity>? menus;
-  final Object? error;
+  List<NavigationMenuEntity>? menus;
+  Object? error;
+  final List<NavigationMenuEntity>? cached;
+  int calls = 0;
 
   @override
   Future<List<NavigationMenuEntity>> getMenus() async {
+    calls++;
     if (error != null) throw error!;
     return menus ?? const [];
   }
+
+  @override
+  Future<List<NavigationMenuEntity>?> getCachedMenus() async => cached;
 }
 
 class _FakeUserRepository implements UserRepository {
@@ -243,6 +249,173 @@ void main() {
       act: (cubit) => cubit.changeTab(1),
       expect: () => <NavigationState>[],
     );
+
+    group('cache', () {
+      blocTest<NavigationCubit, NavigationState>(
+        'mostra os menus salvos quando a API falha',
+        build: () => NavigationCubit(
+          repository: _FakeNavigationRepository(
+            cached: menus,
+            error: Exception('offline'),
+          ),
+          userRepository: _FakeUserRepository(),
+          pageRoutes: pageRoutes,
+        ),
+        act: (cubit) => cubit.loadMenus(),
+        expect: () => [
+          const NavigationLoadingState(),
+          const NavigationSuccessState(
+            user: user,
+            menus: menus,
+            currentIndex: 0,
+          ),
+        ],
+      );
+
+      blocTest<NavigationCubit, NavigationState>(
+        'sem cache e com a API fora, emite erro',
+        build: () => NavigationCubit(
+          repository: _FakeNavigationRepository(error: Exception('offline')),
+          userRepository: _FakeUserRepository(),
+          pageRoutes: pageRoutes,
+        ),
+        act: (cubit) => cubit.loadMenus(),
+        expect: () => [
+          const NavigationLoadingState(),
+          const NavigationErrorState(
+            'Erro ao carregar menus: Exception: offline',
+          ),
+        ],
+      );
+
+      blocTest<NavigationCubit, NavigationState>(
+        'mostra o cache e depois os menus novos da API',
+        build: () => NavigationCubit(
+          repository: _FakeNavigationRepository(
+            cached: const [home, pix],
+            menus: menus,
+          ),
+          userRepository: _FakeUserRepository(),
+          pageRoutes: pageRoutes,
+        ),
+        act: (cubit) => cubit.loadMenus(),
+        expect: () => [
+          const NavigationLoadingState(),
+          const NavigationSuccessState(
+            user: user,
+            menus: [home, pix],
+            currentIndex: 0,
+          ),
+          const NavigationSuccessState(
+            user: user,
+            menus: menus,
+            currentIndex: 0,
+          ),
+        ],
+      );
+
+      blocTest<NavigationCubit, NavigationState>(
+        'ignora um cache sem menus suficientes',
+        build: () => NavigationCubit(
+          repository: _FakeNavigationRepository(
+            cached: const [home],
+            menus: menus,
+          ),
+          userRepository: _FakeUserRepository(),
+          pageRoutes: pageRoutes,
+        ),
+        act: (cubit) => cubit.loadMenus(),
+        expect: () => [
+          const NavigationLoadingState(),
+          const NavigationSuccessState(
+            user: user,
+            menus: menus,
+            currentIndex: 0,
+          ),
+        ],
+      );
+    });
+
+    group('refresh', () {
+      blocTest<NavigationCubit, NavigationState>(
+        'atualiza os menus sem passar pelo loading e mantém a aba atual',
+        build: () => buildCubit(const [site, pix, home]),
+        seed: () => const NavigationSuccessState(
+          user: user,
+          menus: [home, pix],
+          currentIndex: 1,
+        ),
+        act: (cubit) => cubit.refresh(),
+        expect: () => [
+          const NavigationSuccessState(
+            user: user,
+            menus: [site, pix, home],
+            currentIndex: 1,
+          ),
+        ],
+      );
+
+      blocTest<NavigationCubit, NavigationState>(
+        'volta para a primeira aba se a atual sumiu',
+        build: () => buildCubit(const [drawer, site, home]),
+        seed: () => const NavigationSuccessState(
+          user: user,
+          menus: [home, pix],
+          currentIndex: 1,
+        ),
+        act: (cubit) => cubit.refresh(),
+        expect: () => [
+          const NavigationSuccessState(
+            user: user,
+            menus: [drawer, site, home],
+            currentIndex: 1,
+          ),
+        ],
+      );
+
+      blocTest<NavigationCubit, NavigationState>(
+        'não emite nada quando os menus não mudaram',
+        build: buildCubit,
+        seed: () => const NavigationSuccessState(
+          user: user,
+          menus: menus,
+          currentIndex: 2,
+        ),
+        act: (cubit) => cubit.refresh(),
+        expect: () => <NavigationState>[],
+      );
+
+      blocTest<NavigationCubit, NavigationState>(
+        'mantém os menus na tela quando a API falha',
+        build: () => NavigationCubit(
+          repository: _FakeNavigationRepository(error: Exception('offline')),
+          userRepository: _FakeUserRepository(),
+          pageRoutes: pageRoutes,
+        ),
+        seed: () => const NavigationSuccessState(
+          user: user,
+          menus: menus,
+          currentIndex: 0,
+        ),
+        act: (cubit) => cubit.refresh(),
+        expect: () => <NavigationState>[],
+      );
+
+      test('chamadas simultâneas fazem uma só busca na API', () async {
+        final repository = _FakeNavigationRepository(menus: menus);
+        final cubit = NavigationCubit(
+          repository: repository,
+          userRepository: _FakeUserRepository(),
+          pageRoutes: pageRoutes,
+        );
+
+        await Future.wait([cubit.refresh(), cubit.refresh()]);
+        await cubit.refresh();
+
+        expect(repository.calls, 2);
+        await cubit.close();
+      });
+    });
 
     blocTest<NavigationCubit, NavigationState>(
       'selectPage seleciona a aba pela rota',

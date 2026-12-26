@@ -1,4 +1,6 @@
-class UserEntity {
+import 'package:equatable/equatable.dart';
+
+class UserEntity extends Equatable {
   final String name;
   final String agency;
   final String account;
@@ -31,4 +33,7 @@ class UserEntity {
       (m) => Uri.encodeComponent(values[m[1]]!),
     );
   }
+
+  @override
+  List<Object?> get props => [name, agency, account];
 }

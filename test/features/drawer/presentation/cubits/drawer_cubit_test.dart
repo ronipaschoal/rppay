@@ -6,16 +6,20 @@ import 'package:rppay/features/drawer/presentation/cubits/drawer_cubit.dart';
 import 'package:rppay/features/drawer/presentation/cubits/drawer_state.dart';
 
 class _FakeDrawerRepository implements DrawerRepository {
-  _FakeDrawerRepository({this.items = const [], this.error});
+  _FakeDrawerRepository({this.items = const [], this.error, this.cached});
 
   final List<DrawerItemEntity> items;
   final Object? error;
+  final List<DrawerItemEntity>? cached;
 
   @override
   Future<List<DrawerItemEntity>> getItems() async {
     if (error != null) throw error!;
     return items;
   }
+
+  @override
+  Future<List<DrawerItemEntity>?> getCachedItems() async => cached;
 }
 
 void main() {
@@ -58,6 +62,52 @@ void main() {
         const DrawerLoadingState(),
         const DrawerErrorState('Erro ao carregar o menu: Exception: offline'),
       ],
+    );
+
+    blocTest<DrawerCubit, DrawerState>(
+      'loadItems mostra os itens salvos quando a API falha',
+      build: () => DrawerCubit(
+        repository: _FakeDrawerRepository(
+          cached: items,
+          error: Exception('offline'),
+        ),
+      ),
+      act: (cubit) => cubit.loadItems(),
+      expect: () => [
+        const DrawerLoadingState(),
+        const DrawerSuccessState(items),
+      ],
+    );
+
+    blocTest<DrawerCubit, DrawerState>(
+      'loadItems mostra o cache e depois os itens novos da API',
+      build: () => DrawerCubit(
+        repository: _FakeDrawerRepository(cached: [items.last], items: items),
+      ),
+      act: (cubit) => cubit.loadItems(),
+      expect: () => [
+        const DrawerLoadingState(),
+        DrawerSuccessState([items.last]),
+        const DrawerSuccessState(items),
+      ],
+    );
+
+    blocTest<DrawerCubit, DrawerState>(
+      'refresh atualiza os itens sem passar pelo loading',
+      build: () => DrawerCubit(repository: _FakeDrawerRepository(items: items)),
+      seed: () => DrawerSuccessState([items.last]),
+      act: (cubit) => cubit.refresh(),
+      expect: () => [const DrawerSuccessState(items)],
+    );
+
+    blocTest<DrawerCubit, DrawerState>(
+      'refresh mantém os itens na tela quando a API falha',
+      build: () => DrawerCubit(
+        repository: _FakeDrawerRepository(error: Exception('offline')),
+      ),
+      seed: () => const DrawerSuccessState(items),
+      act: (cubit) => cubit.refresh(),
+      expect: () => <DrawerState>[],
     );
   });
 }

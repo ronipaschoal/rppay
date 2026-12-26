@@ -34,6 +34,9 @@ class MainNavigationPage extends StatelessWidget {
           )..loadMenus(),
         ),
         BlocProvider(
+          // Carrega já na abertura (e não só quando o drawer abre), para que
+          // os itens fiquem salvos no aparelho e o drawer abra sem internet.
+          lazy: false,
           create: (context) =>
               DrawerCubit(repository: DrawerRepositoryImpl())..loadItems(),
         ),
@@ -54,6 +57,27 @@ class _MainNavigationViewState extends State<MainNavigationView> {
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
 
   bool _isDrawerOpen = false;
+
+  late final AppLifecycleListener _lifecycleListener;
+
+  @override
+  void initState() {
+    super.initState();
+    // Ao voltar para a frente da tela, atualiza menus e drawer em silêncio:
+    // se a API falhar, continua mostrando o que já está na tela.
+    _lifecycleListener = AppLifecycleListener(
+      onResume: () {
+        context.read<NavigationCubit>().refresh();
+        context.read<DrawerCubit>().refresh();
+      },
+    );
+  }
+
+  @override
+  void dispose() {
+    _lifecycleListener.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {

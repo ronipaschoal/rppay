@@ -19,44 +19,88 @@ class NavigationCubit extends Cubit<NavigationState> {
     required this.pageRoutes,
   }) : super(const NavigationInitialState());
 
+  /// Busca da API em andamento; [refresh] reaproveita em vez de repetir.
+  Future<void>? _fetching;
+
+  /// Mostra os menus salvos no aparelho (se houver) e em seguida atualiza
+  /// pela API. A tela de erro só aparece quando não há cache e a API falha.
   Future<void> loadMenus() async {
     emit(const NavigationLoadingState());
+    try {
+      final cached = await repository.getCachedMenus();
+      if (cached != null) _emitMenus(cached, await userRepository.getUser());
+    } catch (_) {
+      // Sem cache utilizável: segue para a API.
+    }
+    await refresh();
+  }
+
+  /// Atualiza os menus pela API sem passar pelo estado de carregamento (ex.:
+  /// quando o app volta para a frente da tela). Se falhar enquanto há menus
+  /// na tela, mantém os menus.
+  Future<void> refresh() =>
+      _fetching ??= _fetch().whenComplete(() => _fetching = null);
+
+  Future<void> _fetch() async {
     try {
       final (menus, user) = await (
         repository.getMenus(),
         userRepository.getUser(),
       ).wait;
-      final visibleMenus = menus
-          .where(
-            (menu) =>
-                menu.type != NavigationMenuType.page ||
-                pageRoutes.contains(menu.route),
-          )
-          .map((menu) => _resolveUrl(menu, user))
-          .nonNulls
-          .toList();
-      final firstPage = visibleMenus.indexWhere(
-        (menu) => menu.type != NavigationMenuType.drawer,
-      );
-      // O NavigationBar exige ao menos 2 destinos e uma aba de conteúdo.
-      if (visibleMenus.length < 2 || firstPage == -1) {
-        emit(const NavigationErrorState('Nenhum menu disponível'));
-        return;
+      if (!_emitMenus(menus, user)) {
+        _emit(const NavigationErrorState('Nenhum menu disponível'));
       }
-      emit(
-        NavigationSuccessState(
-          menus: visibleMenus,
-          user: user,
-          currentIndex: firstPage,
-        ),
-      );
     } on ParallelWaitError catch (e) {
       final (menusError, userError) = e.errors;
       final error = menusError ?? userError;
-      emit(NavigationErrorState('Erro ao carregar menus: ${error?.error}'));
+      _emitError('Erro ao carregar menus: ${error?.error}');
     } catch (e) {
-      emit(NavigationErrorState('Erro ao carregar menus: ${e.toString()}'));
+      _emitError('Erro ao carregar menus: ${e.toString()}');
     }
+  }
+
+  /// Emite os menus que o app sabe exibir, mantendo a aba selecionada se ela
+  /// continuar existindo. Retorna `false` (sem emitir) se não houver menus
+  /// suficientes para a barra.
+  bool _emitMenus(List<NavigationMenuEntity> menus, UserEntity user) {
+    final visibleMenus = menus
+        .where(
+          (menu) =>
+              menu.type != NavigationMenuType.page ||
+              pageRoutes.contains(menu.route),
+        )
+        .map((menu) => _resolveUrl(menu, user))
+        .nonNulls
+        .toList();
+    final firstPage = visibleMenus.indexWhere(
+      (menu) => menu.type != NavigationMenuType.drawer,
+    );
+    // O NavigationBar exige ao menos 2 destinos e uma aba de conteúdo.
+    if (visibleMenus.length < 2 || firstPage == -1) return false;
+
+    final current = state;
+    final previousIndex = current is NavigationSuccessState
+        ? visibleMenus.indexOf(current.menus[current.currentIndex])
+        : -1;
+    _emit(
+      NavigationSuccessState(
+        menus: visibleMenus,
+        user: user,
+        currentIndex: previousIndex == -1 ? firstPage : previousIndex,
+      ),
+    );
+    return true;
+  }
+
+  /// Erros só substituem a tela quando não há menus sendo exibidos.
+  void _emitError(String message) {
+    if (state is NavigationSuccessState) return;
+    _emit(NavigationErrorState(message));
+  }
+
+  /// A busca pode terminar depois que a página (e o cubit) foi fechada.
+  void _emit(NavigationState state) {
+    if (!isClosed) emit(state);
   }
 
   /// Preenche os marcadores `{user.<campo>}` da url (ver
