@@ -108,6 +108,9 @@ lib/
 │   ├── network/
 │   │   └── api_client.dart                    # rppay_api client (GET, API_BASE_URL)
 │   │
+│   ├── storage/
+│   │   └── local_cache.dart                   # On-device cache of API responses (shared_preferences)
+│   │
 │   ├── theme/
 │   │   └── app_theme.dart                     # ThemeData configuration (Material 3)
 │   │
@@ -153,7 +156,9 @@ lib/
 │   │   │   │   └── drawer_state.dart          # Drawer states
 │   │   │   │
 │   │   │   └── views/
-│   │   │       └── app_drawer.dart            # Side menu (user header + items)
+│   │   │       ├── app_drawer.dart            # Side menu (user header + items)
+│   │   │       └── widgets/
+│   │   │           └── logout_dialog.dart     # "Sair da conta?" confirmation
 │   │   ├── domain/
 │   │   │   ├── entities/
 │   │   │   │   └── drawer_item_entity.dart
@@ -359,12 +364,12 @@ flutter analyze
 flutter test
 ```
 
-There are 61 tests, in `test/`, mirroring the structure of `lib/` (e.g. `lib/features/home/presentation/cubits/home_cubit.dart` → `test/features/home/presentation/cubits/home_cubit_test.dart`):
+The tests live in `test/`, mirroring the structure of `lib/` (e.g. `lib/features/home/presentation/cubits/home_cubit.dart` → `test/features/home/presentation/cubits/home_cubit_test.dart`):
 
 * **Cubits** are tested with `bloc_test` against hand-written fake repositories that implement the feature's abstract repository.
 * **API repositories** (`navigation`, `drawer`) and `ApiClient` are tested with `MockClient` from `package:http/testing.dart`, passed through `ApiClient(client: ...)`.
 * **Models and entities** are tested directly (JSON parsing, `{user.*}` placeholders).
-* **Widget tests** (`widget_test.dart`, `core/widgets/device_frame_test.dart`): the smoke test pumps `App` and goes from `SplashPage` to `MainNavigationPage`. Tests that build `MainNavigationPage` call `FakeWebViewPlatform.install()` (from `package:webview_page/testing.dart`) and run inside `http.runWithClient(..., () => mockClient)`, so the API calls hit a `MockClient`.
+* **Widget tests** (`widget_test.dart`, `core/widgets/device_frame_test.dart`, `features/drawer/presentation/views/app_drawer_test.dart`, `features/navigation/presentation/views/`): the smoke test pumps `App` and goes from `SplashPage` to `MainNavigationPage`; the others cover the drawer rendering, every drawer action, the offline cache and the refresh on resume. Tests that build `MainNavigationPage` call `FakeWebViewPlatform.install()` (from `package:webview_page/testing.dart`), run inside `http.runWithClient(..., () => mockClient)` so the API calls hit a `MockClient`, and call `SharedPreferences.setMockInitialValues(...)` for the cache. External links use a fake `UrlLauncherPlatform`.
 
 ## 🔄 CI/CD
 
@@ -372,6 +377,17 @@ The `.github/workflows/main.yaml` workflow runs on push and pull request to `mai
 
 1. **Build**: with Flutter 3.44.0, runs `flutter pub get`, `flutter test` and `flutter build web --release`, and uploads `build/web` as an artifact.
 2. **Deploy** (only outside pull requests): uploads `build/web` via FTP.
+
+The artifact is uploaded with `include-hidden-files: true`, because `actions/upload-artifact` skips dotfiles by default and `build/web` contains `.htaccess`.
+
+### `web/.htaccess`
+
+`flutter build web` copies `web/.htaccess` into `build/web/`, so it is deployed with the app (Apache). It:
+
+* redirects HTTP to HTTPS (except `/.well-known/`, used by the certificate validation);
+* sends HSTS (`Strict-Transport-Security`, only on HTTPS responses) and the `X-Content-Type-Options` / `Referrer-Policy` security headers;
+* sets `Content-Security-Policy: frame-ancestors 'self' https://admin.rppay.ronipaschoal.com.br`, so only the app itself and the [`rppay_admin`](https://github.com/ronipaschoal/rppay_admin) panel, whose simulator embeds the app in an iframe, can frame it;
+* disables directory listing and blocks downloading the FTP deploy state file.
 
 ### GitHub Actions secrets
 
@@ -406,15 +422,22 @@ The bottom navigation menus and the drawer items come from [`rppay_api`](https:/
 ]
 ```
 
+What each drawer action does:
+
+* `tab`: if the page (`actionValue` is its route) is in the bottom bar, switches to that tab; if it is a registered native page that is not in the bar, opens it full screen on top of the navigation, with a back button.
+* `webview`: opens the url full screen in an in-app webview.
+* `external_link`: opens the url outside the app (browser), or shows a message if it can't.
+* `snackbar`: shows `actionValue` as a message.
+* `logout`: asks "Sair da conta?" (Cancelar / Sair). There is no real authentication yet, so confirming resets the app to its initial state (fresh navigation: first tab, navigation stack cleared, menus and user reloaded) and shows "Você saiu da conta".
+
 Webview and external link urls may contain `{user.name}`, `{user.firstName}`, `{user.agency}` and `{user.account}` placeholders, which the app fills (url-encoded) with the logged-in user. A menu with an unknown placeholder is dropped. Items with an unknown `type`, `kind` or `action` are ignored, so the API can add new ones without breaking older app versions.
 
 Current behavior for data the app doesn't know:
 
 * A `page` menu whose `route` isn't registered in `navigationPages` is dropped.
 * An unknown icon name falls back to a generic icon (`AppIcons.fallback`, `Icons.apps`).
-* A drawer `tab` action whose route isn't a `page` menu in the bottom bar currently does nothing (the drawer just closes).
+* A drawer `tab` action whose route isn't registered in `navigationPages` is ignored (the drawer just closes).
 * A drawer `webview` or `external_link` url with an unknown placeholder shows a message instead of opening.
-* `logout` currently only closes the drawer: the app has no login yet.
 * If fewer than 2 menus are left, or none of them is a page or webview, the app shows an error with a retry button.
 
 ### Registering a new page or icon
@@ -426,7 +449,9 @@ The API references native pages and icons by name, so the app must know them:
 3. Mirror both in [`rppay_admin`](https://github.com/ronipaschoal/rppay_admin), in `lib/core/constants/app_routes.dart` and `app_icons.dart`, so the panel offers them.
 4. **Webviews**: the host of every webview url must be in `WebViewConstants.allowedHosts` (`lib/core/constants/web_view_constants.dart`).
 
-> TODO: define a local persistence/cache strategy.
+### Offline cache
+
+The last successful `GET /menus` and `GET /drawer-items` responses are saved on the device (`LocalCache`, on top of `shared_preferences`; the raw JSON is stored, so a newer app version re-parses it with its own rules). On startup the app shows the cached menus and drawer items right away, if there are any, and then refreshes them from the API in the background; the "Sem conexão com o servidor" error screen only appears when there is no cache **and** the request fails. Whenever the app returns to the foreground, menus and drawer items are refreshed silently: if the API fails, what is on screen stays, and the selected tab is kept as long as it still exists. A successful response with fewer than 2 usable menus still shows the error above.
 
 ## 💡 Technical decisions
 
@@ -448,7 +473,7 @@ Some points that may be documented in the future:
 * [ ] Create requirements documentation
 * [x] Implement the data layer
 * [x] Define API
-* [ ] Implement local persistence
+* [x] Implement local persistence (offline cache of menus and drawer items)
 * [x] Add unit tests
 * [x] Add widget tests
 * [ ] Add integration tests
