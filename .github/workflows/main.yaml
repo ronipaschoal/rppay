@@ -1,17 +1,20 @@
 name: Web Release
 
+# Fluxo: feature → dev → main.
+# - main: produção (https://rppay.ronipaschoal.com.br)
+# - dev: desenvolvimento (https://dev.rppay.ronipaschoal.com.br)
 on:
   push:
-    branches: ["main"]
+    branches: ["main", "dev"]
 
   pull_request:
-    branches: ["main"]
+    branches: ["main", "dev"]
 
   workflow_dispatch:
 
 jobs:
   build:
-    name: Create Web Build
+    name: Test and Build
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -31,26 +34,76 @@ jobs:
       - name: Start Web Release Build
         run: flutter build web --release
 
-      - name: Upload Web Build Files
-        uses: actions/upload-artifact@v4
-        with:
-          name: web-release
-          path: ./build/web
-          # Keeps web/.htaccess (the deep-link rewrite) in the artifact;
-          # upload-artifact skips dotfiles by default.
-          include-hidden-files: true
-
   web-deploy:
     name: 🎉 Deploy
     needs: [build]
-    if: github.event_name != 'pull_request'
+    # Só main (produção) e dev (desenvolvimento) publicam; um
+    # workflow_dispatch em outra branch só testa.
+    if: github.event_name != 'pull_request' && (github.ref_name == 'main' || github.ref_name == 'dev')
     runs-on: ubuntu-latest
+    # Secrets e variáveis vêm do environment; o que não estiver nele cai
+    # nos de repositório (FTP_SERVER é compartilhado).
+    environment: ${{ github.ref_name == 'main' && 'production' || 'development' }}
+    # Dois pushes seguidos fariam syncs FTP sobrepostos.
+    concurrency:
+      group: ${{ github.ref_name == 'main' && 'production' || 'development' }}-deploy
+    env:
+      DEPLOY_ENV: ${{ github.ref_name == 'main' && 'production' || 'development' }}
+      # Sem a variável no environment, vale o endereço de produção.
+      API_BASE_URL: ${{ vars.API_BASE_URL || 'https://api.rppay.ronipaschoal.com.br' }}
+      ADMIN_URL: ${{ vars.ADMIN_URL || 'https://admin.rppay.ronipaschoal.com.br' }}
+      API_BASE_URL_SET: ${{ vars.API_BASE_URL != '' }}
+      ADMIN_URL_SET: ${{ vars.ADMIN_URL != '' }}
     steps:
-      - name: 🚚 Get latest code
-        uses: actions/download-artifact@v4
+      - name: Check environment variables
+        # Um build de desenvolvimento sem as variáveis apontaria para a API
+        # (e o banco) de produção.
+        if: env.DEPLOY_ENV == 'development'
+        run: |
+          for v in API_BASE_URL ADMIN_URL; do
+            set_var="${v}_SET"
+            if [ "${!set_var}" != "true" ]; then
+              echo "::error::A variável $v precisa existir no environment development."
+              exit 1
+            fi
+          done
+
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
         with:
-          name: web-release
-          path: ./build/web
+          flutter-version: "3.44.0"
+          channel: "stable"
+          cache: true
+
+      - name: Get dependencies
+        run: flutter pub get
+
+      - name: Start Web Release Build
+        run: flutter build web --release --dart-define=API_BASE_URL="$API_BASE_URL"
+
+      - name: Adjust .htaccess for the environment
+        # web/.htaccess é a versão de produção. Aqui a origem do admin no
+        # frame-ancestors é trocada pela do environment; se o texto de
+        # produção não estiver no arquivo, o passo falha.
+        run: |
+          set -euo pipefail
+          file=build/web/.htaccess
+          origin() { printf '%s' "$1" | sed -E 's#^(https?://[^/]+).*#\1#'; }
+          replace() {
+            if ! grep -qF -- "$1" "$file"; then
+              echo "::error::'$1' não está em $file; atualize este passo."
+              exit 1
+            fi
+            [ "$1" = "$2" ] && return 0
+            FROM="$1" TO="$2" python3 -c 'import os,sys;p=sys.argv[1];s=open(p).read();open(p,"w").write(s.replace(os.environ["FROM"],os.environ["TO"]))' "$file"
+          }
+          replace "frame-ancestors 'self' https://admin.rppay.ronipaschoal.com.br\"" \
+                  "frame-ancestors 'self' $(origin "$ADMIN_URL")\""
+          if [ "$DEPLOY_ENV" = "development" ]; then
+            printf '\n# Desenvolvimento: fora dos buscadores.\n<IfModule mod_headers.c>\n    Header always set X-Robots-Tag "noindex, nofollow"\n</IfModule>\n' >> "$file"
+          fi
+          grep -n 'Content-Security-Policy\|X-Robots-Tag' "$file"
 
       - name: 📂 Sync files
         uses: SamKirkland/FTP-Deploy-Action@v4.3.5
