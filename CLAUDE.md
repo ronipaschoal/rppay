@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-RP Pay (`rppay`) is a fictional payments app built as a personal Flutter/Dart study project. README and in-code comments are written in Portuguese; match that when editing existing files.
+RP Pay (`rppay`) is a fictional payments app built as a personal Flutter/Dart study project. The README is written in English and in-code comments in Portuguese; match each when editing.
 
 ## Commands
 
@@ -18,6 +18,10 @@ flutter test --plain-name "test name"  # run a single test by name
 ```
 
 Flutter SDK: 3.44, Dart SDK: `^3.12.0` (see `pubspec.yaml`).
+
+## CI
+
+`.github/workflows/main.yaml` runs on push and pull request to `main` (and manually): with Flutter 3.44.0 it runs `flutter pub get`, `flutter test` and `flutter build web --release`; outside pull requests it then deploys `build/web` via FTP (`FTP_*` secrets). CI does not run `flutter analyze`, so run it locally.
 
 ## Tests
 
