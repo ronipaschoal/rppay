@@ -15,6 +15,7 @@ The app simulates the experience of a payments app, presenting financial informa
 Currently, the project includes:
 
 * Splash Screen
+* Login and registration (required to use the app), with accounts kept in [`rppay_api`](https://github.com/ronipaschoal/rppay_api) and the session stored securely on the device
 * Home
 * Available balance view
 * Quick actions
@@ -36,7 +37,7 @@ RP Pay is split into three repositories:
 | Project | What it does | Relation to this app |
 | ------- | ------------ | -------------------- |
 | [`rppay`](https://github.com/ronipaschoal/rppay) | This app (the fictional bank) | – |
-| [`rppay_api`](https://github.com/ronipaschoal/rppay_api) | PHP + MySQL API | The app reads `GET /menus` and `GET /drawer-items` on startup |
+| [`rppay_api`](https://github.com/ronipaschoal/rppay_api) | PHP + MySQL API | The app reads `GET /menus` and `GET /drawer-items` on startup and signs users in with `/auth/*` |
 | [`rppay_admin`](https://github.com/ronipaschoal/rppay_admin) | Flutter web panel | Edits the menus and items the app reads; shows the deployed app in a simulator |
 
 ```text
@@ -106,10 +107,11 @@ lib/
 │   │   └── web_view_constants.dart            # Hosts the webviews may open
 │   │
 │   ├── network/
-│   │   └── api_client.dart                    # rppay_api client (GET, API_BASE_URL)
+│   │   └── api_client.dart                    # rppay_api client (GET/POST, API_BASE_URL)
 │   │
 │   ├── storage/
-│   │   └── local_cache.dart                   # On-device cache of API responses (shared_preferences)
+│   │   ├── local_cache.dart                   # Last API responses, to open offline
+│   │   └── secure_storage.dart                # Secure storage (session token)
 │   │
 │   ├── theme/
 │   │   └── app_theme.dart                     # ThemeData configuration (Material 3)
@@ -128,6 +130,30 @@ lib/
 │   │       │
 │   │       └── views/
 │   │           └── splash_view.dart           # SplashPage + Splash interface
+│   │
+│   ├── auth/                                  # 🔐 Login, registration and session
+│   │   ├── presentation/
+│   │   │   ├── cubits/
+│   │   │   │   ├── auth_cubit.dart            # App-wide session (startup check, logout)
+│   │   │   │   ├── login_cubit.dart           # Login form submission
+│   │   │   │   └── register_cubit.dart        # Registration form submission + field errors
+│   │   │   │
+│   │   │   └── views/
+│   │   │       ├── auth_gate.dart             # Login or main navigation, by session
+│   │   │       ├── login_view.dart            # LoginPage
+│   │   │       ├── register_view.dart         # RegisterPage
+│   │   │       └── widgets/auth_layout.dart   # Branded layout, password field, validators
+│   │   ├── domain/
+│   │   │   ├── entities/                      # AuthUserEntity, AuthSessionEntity, AuthFailure
+│   │   │   └── repositories/
+│   │   │       └── auth_repository.dart
+│   │   └── data/
+│   │       ├── datasources/
+│   │       │   ├── auth_remote_data_source.dart # /auth/register, /login, /me, /logout
+│   │       │   └── auth_local_data_source.dart  # Session (token, expiresAt, user) on the device
+│   │       ├── models/                        # AuthUserModel, AuthSessionModel (fromJson/toJson)
+│   │       └── repositories/
+│   │           └── auth_repository_impl.dart
 │   │
 │   ├── navigation/                            # 🧭 Main navigation
 │   │   ├── presentation/
@@ -180,7 +206,7 @@ lib/
 │   │       ├── models/
 │   │       │   └── user_model.dart
 │   │       └── repositories/
-│   │           └── user_repository_impl.dart  # Simulated user
+│   │           └── user_repository_impl.dart  # Logged-in account's name + simulated agency/account
 │   │
 │   ├── home/                                  # 🏠 Dashboard / Home
 │   │   ├── domain/
@@ -287,6 +313,8 @@ Dependencies (`pubspec.yaml`):
 | [`webview_page`](https://github.com/ronipaschoal/webview_page) (git, `v0.4.0`) | Webview tabs and pages |
 | `pointer_interceptor` | Keeps the drawer clickable over webview iframes on web |
 | `url_launcher` | Opens external links |
+| `shared_preferences` | Offline cache of the menus (and the session on web) |
+| `flutter_secure_storage` | Session token on Android/iOS (Keystore/Keychain) |
 | `cupertino_icons` | iOS-style icons |
 | `bloc_test` (dev) | Cubit tests |
 | `flutter_lints` (dev) | Lint rules |
@@ -367,9 +395,10 @@ flutter test
 The tests live in `test/`, mirroring the structure of `lib/` (e.g. `lib/features/home/presentation/cubits/home_cubit.dart` → `test/features/home/presentation/cubits/home_cubit_test.dart`):
 
 * **Cubits** are tested with `bloc_test` against hand-written fake repositories that implement the feature's abstract repository.
-* **API repositories** (`navigation`, `drawer`) and `ApiClient` are tested with `MockClient` from `package:http/testing.dart`, passed through `ApiClient(client: ...)`.
+* **API repositories** (`navigation`, `drawer`, `auth`) and `ApiClient` are tested with `MockClient` from `package:http/testing.dart`, passed through `ApiClient(client: ...)`.
 * **Models and entities** are tested directly (JSON parsing, `{user.*}` placeholders).
-* **Widget tests** (`widget_test.dart`, `core/widgets/device_frame_test.dart`, `features/drawer/presentation/views/app_drawer_test.dart`, `features/navigation/presentation/views/`): the smoke test pumps `App` and goes from `SplashPage` to `MainNavigationPage`; the others cover the drawer rendering, every drawer action, the offline cache and the refresh on resume. Tests that build `MainNavigationPage` call `FakeWebViewPlatform.install()` (from `package:webview_page/testing.dart`), run inside `http.runWithClient(..., () => mockClient)` so the API calls hit a `MockClient`, and call `SharedPreferences.setMockInitialValues(...)` for the cache. External links use a fake `UrlLauncherPlatform`.
+* **Auth**: cubits and the login/register screens use `FakeAuthRepository` from `test/helpers/fake_auth.dart`; `withAuth(...)` wraps a page with the `AuthRepository` and a logged-in `AuthCubit`, as `App` provides them.
+* **Widget tests** (`widget_test.dart`, `core/widgets/device_frame_test.dart`, `features/drawer/presentation/views/app_drawer_test.dart`, `features/navigation/presentation/views/`): `widget_test.dart` pumps `App(authRepository: FakeAuthRepository(...))` and checks the gate after `SplashPage` (stored session → `MainNavigationPage`; none, expired or rejected by `/auth/me` → `LoginPage`), login, registration and logout; the others cover the drawer rendering, every drawer action, the offline cache and the refresh on resume. Tests that build `MainNavigationPage` call `FakeWebViewPlatform.install()` (from `package:webview_page/testing.dart`), run inside `http.runWithClient(..., () => mockClient)` so the API calls hit a `MockClient`, and call `SharedPreferences.setMockInitialValues(...)` for the cache. External links use a fake `UrlLauncherPlatform`.
 
 ## 🔄 CI/CD
 
@@ -409,7 +438,7 @@ Secrets and variables set in the environment override the repository ones. Witho
 
 ## 🌐 API and data
 
-The bottom navigation menus and the drawer items come from [`rppay_api`](https://github.com/ronipaschoal/rppay_api) (PHP + MySQL, at `https://api.rppay.ronipaschoal.com.br`) and are edited in the [`rppay_admin`](https://github.com/ronipaschoal/rppay_admin) web panel. To point the app at another API (e.g. a local one), run it with `--dart-define=API_BASE_URL=http://127.0.0.1:8000`. The user (`UserRepository`) and the home/pix data are still simulated locally.
+The bottom navigation menus and the drawer items come from [`rppay_api`](https://github.com/ronipaschoal/rppay_api) (PHP + MySQL, at `https://api.rppay.ronipaschoal.com.br`) and are edited in the [`rppay_admin`](https://github.com/ronipaschoal/rppay_admin) web panel. To point the app at another API (e.g. a local one), run it with `--dart-define=API_BASE_URL=http://127.0.0.1:8000`. The user's name comes from the logged-in account (see [Authentication](#authentication)); agency/account and the home/pix data are still simulated locally.
 
 `GET /menus`: each menu is a native page (`"type": "page"`, referenced by `route`), a webview (`"type": "webview"`, opened by [`webview_page`](https://github.com/ronipaschoal/webview_page) and restricted to `WebViewConstants.allowedHosts`) or the drawer (`"type": "drawer"`):
 
@@ -438,7 +467,7 @@ What each drawer action does:
 * `webview`: opens the url full screen in an in-app webview.
 * `external_link`: opens the url outside the app (browser), or shows a message if it can't.
 * `snackbar`: shows `actionValue` as a message.
-* `logout`: asks "Sair da conta?" (Cancelar / Sair). There is no real authentication yet, so confirming resets the app to its initial state (fresh navigation: first tab, navigation stack cleared, menus and user reloaded) and shows "Você saiu da conta".
+* `logout`: asks "Sair da conta?" (Cancelar / Sair); confirming ends the session (see [Authentication](#authentication)), goes back to the login screen and shows "Você saiu da conta".
 
 Webview and external link urls may contain `{user.name}`, `{user.firstName}`, `{user.agency}` and `{user.account}` placeholders, which the app fills (url-encoded) with the logged-in user. A menu with an unknown placeholder is dropped. Items with an unknown `type`, `kind` or `action` are ignored, so the API can add new ones without breaking older app versions.
 
@@ -449,6 +478,31 @@ Current behavior for data the app doesn't know:
 * A drawer `tab` action whose route isn't registered in `navigationPages` is ignored (the drawer just closes).
 * A drawer `webview` or `external_link` url with an unknown placeholder shows a message instead of opening.
 * If fewer than 2 menus are left, or none of them is a page or webview, the app shows an error with a retry button.
+
+### Authentication
+
+Login is required to use the app. Accounts belong to `rppay_api` (separate from the admin panel users); the menus and drawer items stay public.
+
+| Endpoint | Body | Success | Errors (`{"error": "...", "fields"?: {...}}`) |
+| --- | --- | --- | --- |
+| `POST /auth/register` | `name`, `email`, `password` | `201` session | `422` per-field errors, `409` e-mail taken, `429` |
+| `POST /auth/login` | `email`, `password` | `200` session | `401` wrong credentials, `422`, `429` |
+| `GET /auth/me` | – (`Authorization: Bearer <token>`) | `200 {"user": {...}}` | `401` invalid/expired token |
+| `POST /auth/logout` | – (`Authorization: Bearer <token>`) | `204` | – |
+
+A session is `{"token": "<64 hex>", "expiresAt": "...", "user": {"id", "name", "email"}}`; the token lasts 30 days and is not refreshed.
+
+* **Screens**: `LoginPage` (e-mail, password with show/hide, link to registration) and `RegisterPage` (name, e-mail, password and confirmation). Both validate on the device with the API rules (valid e-mail, name of 2–100 characters, password of 10–72 characters) and show the API's field errors (`422`/`409`) under the right field; other errors (wrong credentials, too many attempts, no connection) appear above the form. Fields use `AutofillGroup` and autofill hints, so password managers work on web and mobile. Registering logs in directly.
+* **Session storage**: token, expiry and user are kept by `SecureStorage` (`lib/core/storage/secure_storage.dart`): `flutter_secure_storage` on Android/iOS, `shared_preferences` on web (the browser has no real secure storage).
+* **Startup** (`AuthCubit.checkSession`, right after the splash): no stored session → login. A stored session within its expiry → straight into the app with the stored user, then `GET /auth/me` in the background: `401` clears the session and goes to login with "Sessão expirada. Entre novamente."; no connection keeps the user in (offline-friendly, like the menus cache). An expired session goes to login with the same message.
+* **Logout** (drawer `logout` action, after confirmation): `POST /auth/logout` (failures ignored), clears the session and shows the login with "Você saiu da conta".
+* `AuthGate` (shown after the splash) swaps between `LoginPage` and `MainNavigationPage`, closing anything pushed on top (registration, webviews, drawer pages) whenever the user logs in or out.
+
+To try it against a local [`rppay_api`](https://github.com/ronipaschoal/rppay_api) (with the auth migration applied):
+
+```bash
+flutter run -d chrome --dart-define=API_BASE_URL=http://127.0.0.1:8000
+```
 
 ### Registering a new page or icon
 

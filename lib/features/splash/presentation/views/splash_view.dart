@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../core/constants/app_colors.dart';
-import '../../../navigation/presentation/views/main_navigation_view.dart';
+import '../../../auth/presentation/views/auth_gate.dart';
 import '../cubits/splash_cubit.dart';
 import '../cubits/splash_state.dart';
 
@@ -28,7 +28,7 @@ class SplashView extends StatelessWidget {
           Navigator.of(context).pushReplacement(
             PageRouteBuilder(
               pageBuilder: (context, animation, secondaryAnimation) =>
-                  const MainNavigationPage(),
+                  const AuthGate(),
               transitionsBuilder:
                   (context, animation, secondaryAnimation, child) {
                     return FadeTransition(opacity: animation, child: child);

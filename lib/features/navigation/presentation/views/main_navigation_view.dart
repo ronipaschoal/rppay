@@ -7,6 +7,8 @@ import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_icons.dart';
 import '../../../../core/constants/web_view_constants.dart';
 import '../../../../core/widgets/custom_button.dart';
+import '../../../auth/domain/entities/auth_user_entity.dart';
+import '../../../auth/presentation/cubits/auth_cubit.dart';
 import '../../../drawer/data/repositories/drawer_repository_impl.dart';
 import '../../../drawer/domain/entities/drawer_item_entity.dart';
 import '../../../drawer/presentation/cubits/drawer_cubit.dart';
@@ -21,7 +23,10 @@ import '../cubits/navigation_state.dart';
 import 'navigation_registry.dart';
 
 class MainNavigationPage extends StatelessWidget {
-  const MainNavigationPage({super.key});
+  /// Usuário logado (vem do `AuthCubit`, pelo `AuthGate`).
+  final AuthUserEntity user;
+
+  const MainNavigationPage({super.key, required this.user});
 
   @override
   Widget build(BuildContext context) {
@@ -30,7 +35,7 @@ class MainNavigationPage extends StatelessWidget {
         BlocProvider(
           create: (context) => NavigationCubit(
             repository: NavigationRepositoryImpl(),
-            userRepository: UserRepositoryImpl(),
+            userRepository: UserRepositoryImpl(account: user),
             pageRoutes: navigationPages.keys.toSet(),
           )..loadMenus(),
         ),
@@ -192,20 +197,11 @@ class _MainNavigationViewState extends State<MainNavigationView> {
     }
   }
 
-  /// Ainda não há login de verdade: sair, depois de confirmado, volta o app
-  /// ao estado inicial, trocando esta página por uma nova (primeira aba,
-  /// pilha de navegação limpa e cubits recriados, inclusive o usuário).
+  /// Sai da conta depois de confirmado. O `AuthGate` troca esta página pelo
+  /// login e mostra o aviso "Você saiu da conta".
   Future<void> _logout() async {
     if (!await showLogoutDialog(context) || !mounted) return;
-    final messenger = ScaffoldMessenger.of(context);
-    Navigator.of(context).pushAndRemoveUntil(
-      PageRouteBuilder<void>(
-        pageBuilder: (_, _, _) => const MainNavigationPage(),
-        transitionDuration: Duration.zero,
-      ),
-      (_) => false,
-    );
-    messenger.showSnackBar(const SnackBar(content: Text('Você saiu da conta')));
+    await context.read<AuthCubit>().logout();
   }
 
   void _showMessage(String message) {
