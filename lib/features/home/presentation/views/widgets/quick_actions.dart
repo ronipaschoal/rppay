@@ -2,54 +2,60 @@ import 'package:flutter/material.dart';
 import '../../../../../core/constants/app_colors.dart';
 
 class QuickActions extends StatelessWidget {
-  const QuickActions({super.key});
+  /// Abre o Pix (chave → valor → senha → comprovante).
+  final VoidCallback onPix;
 
-  static const _actions = [
-    {'icon': Icons.pix, 'label': 'Pix'},
-    {'icon': Icons.qr_code_scanner, 'label': 'Pagar'},
-    {'icon': Icons.swap_horiz, 'label': 'Transferir'},
-    {'icon': Icons.phone_android, 'label': 'Recarga'},
-    {'icon': Icons.receipt_long, 'label': 'Cobrar'},
-    {'icon': Icons.receipt_long, 'label': 'Cobrar'},
-  ];
+  /// Abre o depósito.
+  final VoidCallback onDeposit;
+
+  const QuickActions({super.key, required this.onPix, required this.onDeposit});
 
   @override
   Widget build(BuildContext context) {
+    // Pagar, Transferir, Recarga e Cobrar ainda são simulados.
+    final actions = <(IconData, String, VoidCallback?)>[
+      (Icons.pix, 'Pix', onPix),
+      (Icons.savings_outlined, 'Depositar', onDeposit),
+      (Icons.qr_code_scanner, 'Pagar', null),
+      (Icons.swap_horiz, 'Transferir', null),
+      (Icons.phone_android, 'Recarga', null),
+      (Icons.receipt_long, 'Cobrar', null),
+    ];
     return SizedBox(
       height: 90,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
-        itemCount: _actions.length,
+        itemCount: actions.length,
         separatorBuilder: (context, index) => const SizedBox(width: 16),
         itemBuilder: (context, index) {
-          final action = _actions[index];
-          return Column(
-            children: [
-              InkWell(
-                onTap: () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('Ação: ${action['label']}')),
-                  );
+          final (icon, label, onTap) = actions[index];
+          // O toque vale no ícone e no texto.
+          return InkWell(
+            onTap:
+                onTap ??
+                () {
+                  ScaffoldMessenger.of(
+                    context,
+                  ).showSnackBar(SnackBar(content: Text('Ação: $label')));
                 },
-                borderRadius: BorderRadius.circular(50),
-                child: CircleAvatar(
+            borderRadius: BorderRadius.circular(12),
+            child: Column(
+              children: [
+                CircleAvatar(
                   radius: 28,
                   backgroundColor: AppColors.primary.withValues(alpha: 0.1),
-                  child: Icon(
-                    action['icon'] as IconData,
-                    color: AppColors.primary,
+                  child: Icon(icon, color: AppColors.primary),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  label,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
                   ),
                 ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                action['label'] as String,
-                style: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            ],
+              ],
+            ),
           );
         },
       ),

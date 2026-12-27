@@ -124,4 +124,31 @@ void main() {
       },
     );
   });
+
+  group('AuthCubit.sessionExpired', () {
+    blocTest<AuthCubit, AuthState>(
+      'logado: apaga a sessão e volta ao login com o aviso',
+      setUp: () => repository = FakeAuthRepository(stored: testSession()),
+      build: build,
+      seed: () => const AuthAuthenticatedState(testUser),
+      act: (cubit) => cubit.sessionExpired(),
+      expect: () => const [
+        AuthUnauthenticatedState(message: AuthCubit.sessionExpiredMessage),
+      ],
+      verify: (_) {
+        expect(repository.clearCalls, 1);
+        expect(repository.stored, isNull);
+      },
+    );
+
+    blocTest<AuthCubit, AuthState>(
+      'fora da conta não faz nada',
+      setUp: () => repository = FakeAuthRepository(),
+      build: build,
+      seed: () => const AuthUnauthenticatedState(),
+      act: (cubit) => cubit.sessionExpired(),
+      expect: () => const <AuthState>[],
+      verify: (_) => expect(repository.clearCalls, 0),
+    );
+  });
 }

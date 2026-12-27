@@ -23,13 +23,22 @@ class NavigationCubit extends Cubit<NavigationState> {
   /// Busca da API em andamento; [refresh] reaproveita em vez de repetir.
   Future<void>? _fetching;
 
+  /// Sobe a cada [loadMenus]: respostas de cargas anteriores (ex.: de outra
+  /// origem dos itens, no build dev) são descartadas.
+  int _generation = 0;
+
   /// Mostra os menus salvos no aparelho (se houver) e em seguida atualiza
   /// pela API. A tela de erro só aparece quando não há cache e a API falha.
   Future<void> loadMenus() async {
+    final generation = ++_generation;
+    _fetching = null;
     emit(const NavigationLoadingState());
     try {
       final cached = await repository.getCachedMenus();
-      if (cached != null) _emitMenus(cached, await userRepository.getUser());
+      if (cached != null) {
+        final user = await userRepository.getUser();
+        if (generation == _generation) _emitMenus(cached, user);
+      }
     } catch (_) {
       // Sem cache utilizável: segue para a API.
     }
@@ -39,19 +48,28 @@ class NavigationCubit extends Cubit<NavigationState> {
   /// Atualiza os menus pela API sem passar pelo estado de carregamento (ex.:
   /// quando o app volta para a frente da tela). Se falhar enquanto há menus
   /// na tela, mantém os menus.
-  Future<void> refresh() =>
-      _fetching ??= _fetch().whenComplete(() => _fetching = null);
+  Future<void> refresh() {
+    if (_fetching case final fetching?) return fetching;
+    late final Future<void> fetching;
+    fetching = _fetch().whenComplete(() {
+      if (identical(_fetching, fetching)) _fetching = null;
+    });
+    return _fetching = fetching;
+  }
 
   Future<void> _fetch() async {
+    final generation = _generation;
     try {
       final (menus, user) = await (
         repository.getMenus(),
         userRepository.getUser(),
       ).wait;
+      if (generation != _generation) return;
       if (!_emitMenus(menus, user)) {
         _emit(const NavigationErrorState('Nenhum menu disponível'));
       }
     } on ParallelWaitError catch (e) {
+      if (generation != _generation) return;
       final (menusError, userError) = e.errors;
       final error = (menusError ?? userError)?.error;
       _emitError(
@@ -60,8 +78,10 @@ class NavigationCubit extends Cubit<NavigationState> {
             : 'Erro ao carregar menus: $error',
       );
     } on PreviewExpiredException catch (e) {
+      if (generation != _generation) return;
       _emitError(e.message);
     } catch (e) {
+      if (generation != _generation) return;
       _emitError('Erro ao carregar menus: ${e.toString()}');
     }
   }
