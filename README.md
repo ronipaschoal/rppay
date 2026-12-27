@@ -17,11 +17,15 @@ Currently, the project includes:
 * Splash Screen
 * Login and registration (required to use the app), with accounts kept in [`rppay_api`](https://github.com/ronipaschoal/rppay_api) and the session stored securely on the device
 * Home
-* Available balance view
-* Quick actions
+* Real account balance from [`rppay_api`](https://github.com/ronipaschoal/rppay_api) (every account starts at R$ 0,00), with the show/hide toggle
+* Quick actions (Pix and deposit are real; the others are still simulated)
 * Card information
 * Current invoice amount
-* Transaction history
+* Real statement (deposits and Pix sent), newest first, with "Ver mais" pagination; each item opens its receipt
+* Deposit: the user adds money to their own account (for now it is only added to the balance, no external payment)
+* Pix to any key (CPF, CNPJ, e-mail, phone or random key, validated on the device with the API rules), simulated: it only debits the sender
+* Pix confirmed with the account password, and a receipt (comprovante) after every Pix and deposit
+* Limits of R$ 10.000,00 per deposit and per Pix, amount input with a currency mask, and idempotent requests (`Idempotency-Key`), so a retry never applies an operation twice
 * Pix area
 * Bottom bar and side menu (drawer) loaded from [`rppay_api`](https://github.com/ronipaschoal/rppay_api), so they can change without a new app version
 * Webview tabs and drawer items, opened with [`webview_page`](https://github.com/ronipaschoal/webview_page) and restricted to an allowlist of hosts
@@ -29,6 +33,7 @@ Currently, the project includes:
 * Phone frame on wide screens (`DeviceFrame`): from 600px wide, the app is drawn at phone size (390×844) inside a simulated phone, scaled down in short windows
 * Offline cache of the menus and drawer items, so the app opens without a connection (see [Offline cache](#offline-cache))
 * Draft preview: inside the [`rppay_admin`](https://github.com/ronipaschoal/rppay_admin) simulator the app shows the unpublished version of the menus (see [Draft preview](#draft-preview-admin-simulator))
+* Dev build only: a DEV/PROD/DRAFT corner ribbon to load the menus and drawer items from the dev API, production (published) or the production draft (see [Items source ribbon](#items-source-ribbon-dev-build))
 * Portrait only on Android and iOS (see [Platform settings](#platform-settings))
 * Android `prod` and `dev` flavors that can be installed side by side (see [Android flavors](#android-flavors)), with a launcher icon that reproduces the splash logo
 
@@ -83,9 +88,9 @@ Some **SOLID** principles are also applied, mainly with the goal of keeping the 
 How each principle is applied in the project's MVVM (Feature-First) + Cubit architecture:
 
 * **S — Single Responsibility**: each layer has a single responsibility (`presentation/views/` only builds UI, `presentation/cubits/` only manages state, `domain/` only defines entities and contracts, `data/repositories/` only accesses data, `data/models/` only structures data).
-* **O — Open/Closed**: states (`HomeState`, `PixState`, etc.) are closed for contract changes but open for extension via subclasses. New features can be added without modifying the existing ones (e.g. `home/` or `pix/`) — the exception is the app's composition point: to make a new page or icon available to the API, register it in `navigation_registry.dart` and `core/constants/app_icons.dart` (see [Registering a new page or icon](#registering-a-new-page-or-icon)).
-* **L — Liskov Substitution**: any repository implementation (e.g. `HomeRepositoryImpl` or a future `HomeMockRepository`) can substitute the abstraction without breaking the corresponding `Cubit`.
-* **I — Interface Segregation**: repositories are segregated per feature (`HomeRepository.fetchItems()`, `PixRepository.getPixActions()`), avoiding a monolithic repository with methods a feature doesn't use.
+* **O — Open/Closed**: states (`AccountState`, `PixState`, etc.) are closed for contract changes but open for extension via subclasses. New features can be added without modifying the existing ones (e.g. `account/` or `pix/`) — the exception is the app's composition point: to make a new page or icon available to the API, register it in `navigation_registry.dart` and `core/constants/app_icons.dart` (see [Registering a new page or icon](#registering-a-new-page-or-icon)).
+* **L — Liskov Substitution**: any repository implementation (e.g. `AccountRepositoryImpl` or the `FakeAccountRepository` of the tests) can substitute the abstraction without breaking the corresponding `Cubit`.
+* **I — Interface Segregation**: repositories are segregated per feature (`AccountRepository` for balance, statement, deposit and Pix, `PixRepository.getPixActions()` for the Pix area actions), avoiding a monolithic repository with methods a feature doesn't use.
 * **D — Dependency Inversion**: Cubits depend on the repository's abstraction (`domain/repositories/`, injected via constructor), never on the concrete implementation (`data/repositories/`), which makes it easier to swap the data source and write tests with mocks.
 
 ### State management
@@ -116,7 +121,7 @@ lib/
 │   │   └── build_environment.dart             # Dev build detection (flavor / API_BASE_URL)
 │   │
 │   ├── network/
-│   │   └── api_client.dart                    # rppay_api client (GET/POST, API_BASE_URL)
+│   │   └── api_client.dart                    # rppay_api client (GET/POST, extra headers, API_BASE_URL)
 │   │
 │   ├── preview/
 │   │   └── preview_mode.dart                  # ?preview=<token> of the admin simulator (draft menus)
@@ -128,7 +133,13 @@ lib/
 │   ├── theme/
 │   │   └── app_theme.dart                     # ThemeData configuration (Material 3)
 │   │
+│   ├── utils/
+│   │   ├── money.dart                         # Cents ↔ "R$ 1.234,56", currency mask, amount limits
+│   │   ├── date_format.dart                   # "27/12/2026 às 14:05", "Hoje, 14:05"
+│   │   └── idempotency_key.dart               # UUID v4 for the Idempotency-Key header
+│   │
 │   └── widgets/
+│       ├── amount_field.dart                  # Amount input with the currency mask
 │       ├── custom_button.dart                 # Reusable button with loading state
 │       └── device_frame.dart                  # Phone frame on wide screens
 │
@@ -246,39 +257,42 @@ lib/
 │   │       └── repositories/
 │   │           └── user_repository_impl.dart  # Logged-in account's name + simulated agency/account
 │   │
-│   ├── home/                                  # 🏠 Dashboard / Home
+│   ├── account/                               # 💰 Balance, statement, deposit and receipt
 │   │   ├── domain/
-│   │   │   ├── entities/
-│   │   │   │   └── home_data_entity.dart      # Home business entity
-│   │   │   │
+│   │   │   ├── entities/                      # AccountTransactionEntity, TransactionPageEntity, PixKeyType, AccountFailure
 │   │   │   └── repositories/
-│   │   │       └── home_repository.dart       # Repository contract (abstraction)
-│   │   │
+│   │   │       └── account_repository.dart    # Balance, statement, deposit and Pix (in cents)
 │   │   ├── data/
-│   │   │   ├── models/
-│   │   │   │   └── home_data_model.dart       # Home data model (extends the entity)
-│   │   │   │
+│   │   │   ├── models/                        # AccountTransactionModel, TransactionPageModel (fromJson)
 │   │   │   └── repositories/
-│   │   │       └── home_repository_impl.dart  # Repository implementation
-│   │   │
+│   │   │       └── account_repository_impl.dart # /account and /pix/payments with the session token
 │   │   └── presentation/
 │   │       ├── cubits/
-│   │       │   ├── home_cubit.dart            # Home state and rules
-│   │       │   └── home_state.dart            # Home states
-│   │       │
+│   │       │   ├── account_cubit.dart         # Balance + statement (load, silent refresh, "Ver mais")
+│   │       │   └── deposit_cubit.dart         # Deposit submission (Idempotency-Key)
 │   │       └── views/
-│   │           ├── home_view.dart             # Home interface
+│   │           ├── deposit_view.dart          # DepositPage ("Depositar")
+│   │           └── receipt_view.dart          # ReceiptPage (comprovante)
+│   │
+│   ├── home/                                  # 🏠 Dashboard / Home (presentation only)
+│   │   └── presentation/
+│   │       └── views/
+│   │           ├── home_view.dart             # Home interface (reads the AccountCubit)
 │   │           └── widgets/                   # Home-specific widgets
-│   │               ├── balance_card.dart
-│   │               ├── quick_actions.dart
+│   │               ├── balance_card.dart      # Real balance, hidden by the eye toggle
+│   │               ├── quick_actions.dart     # Pix and Depositar open the real flows
 │   │               ├── credit_card_banner.dart
 │   │               ├── investment_banner.dart
-│   │               └── transaction_tile.dart
+│   │               └── transaction_tile.dart  # Statement item (opens the receipt)
 │   │
 │   └── pix/                                   # ⚡ Pix area
 │       ├── domain/
 │       │   ├── entities/
-│       │   │   └── pix_action_entity.dart     # Pix action entity
+│       │   │   ├── pix_action_entity.dart     # Pix action entity
+│       │   │   └── pix_payment_draft_entity.dart # Pix filled in, waiting for the password
+│       │   │
+│       │   ├── validators/
+│       │   │   └── pix_key_validator.dart     # CPF/CNPJ check digits, e-mail, +55 phone, UUID (same rules as the API)
 │       │   │
 │       │   └── repositories/
 │       │       └── pix_repository.dart        # Repository contract (abstraction)
@@ -293,10 +307,13 @@ lib/
 │       └── presentation/
 │           ├── cubits/
 │           │   ├── pix_cubit.dart             # Pix area state and rules
-│           │   └── pix_state.dart             # Pix states
+│           │   ├── pix_state.dart             # Pix states
+│           │   └── pix_payment_cubit.dart     # Pix submission with the password (Idempotency-Key)
 │           │
 │           └── views/
-│               └── pix_view.dart              # Pix actions interface
+│               ├── pix_view.dart              # Pix actions interface ("Transferir" opens the Pix)
+│               ├── pix_transfer_view.dart     # Key type, key, amount and description
+│               └── pix_confirm_view.dart      # Summary + account password
 │
 └── main.dart                                  # 🎬 Application entry point (runs App)
 
@@ -324,7 +341,7 @@ The structure follows a **Feature-First** approach, where each feature has its o
 * **`data/models/`** — the data models, which extend the domain entities and are where serialization (JSON, Firebase, etc.) will live.
 * **`data/repositories/`** — the concrete repository implementations, allowing the data source to be swapped later without directly impacting the presentation layer.
 
-Features without business rules or data access (`splash`) only have `presentation/`; features without a screen of their own (`user`) only have `domain/` and `data/`.
+Features without business rules or data access (`splash`, and `home`, which shows the `account` data) only have `presentation/`; features without a screen of their own (`user`) only have `domain/` and `data/`.
 
 This organization aims to favor **separation of concerns, low coupling, and ease of maintenance**, applying **SOLID** principles whenever it makes sense for the application's context.
 
@@ -486,11 +503,12 @@ flutter analyze
 flutter test
 ```
 
-There are 241 tests, in `test/`, mirroring the structure of `lib/` (e.g. `lib/features/home/presentation/cubits/home_cubit.dart` → `test/features/home/presentation/cubits/home_cubit_test.dart`):
+There are 319 tests, in `test/`, mirroring the structure of `lib/` (e.g. `lib/features/account/presentation/cubits/account_cubit.dart` → `test/features/account/presentation/cubits/account_cubit_test.dart`):
 
 * **Cubits** are tested with `bloc_test` against hand-written fake repositories that implement the feature's abstract repository.
-* **API repositories** (`navigation`, `drawer`, `auth`) and `ApiClient` are tested with `MockClient` (including the draft preview: `?preview=` query, no cache, `401` → expired preview) from `package:http/testing.dart`, passed through `ApiClient(client: ...)`.
+* **API repositories** (`navigation`, `drawer`, `auth`, `account`) and `ApiClient` are tested with `MockClient` (including the draft preview: `?preview=` query, no cache, `401` → expired preview) from `package:http/testing.dart`, passed through `ApiClient(client: ...)`.
 * **Models and entities** are tested directly (JSON parsing, `{user.*}` placeholders).
+* **Account and Pix**: `AccountCubit`, `DepositCubit` and `PixPaymentCubit` use `FakeAccountRepository` from `test/helpers/fake_account.dart` (including the reuse of the `Idempotency-Key` after a network failure); the deposit, Pix form, password confirmation, receipt and home screens are widget tests, and `home_view_test.dart` runs the full flows (deposit, Pix with a wrong and then the right password, receipt, refreshed balance and statement, `401` → login) against `FakeAccountApi`, an in-memory API behind a `MockClient`. `PixKeyValidator` and `Money` are tested with the same cases as the API.
 * **Auth**: cubits and the login/register screens use `FakeAuthRepository` from `test/helpers/fake_auth.dart`; `withAuth(...)` wraps a page with the `AuthRepository` and a logged-in `AuthCubit`, as `App` provides them.
 * **Widget tests** (`widget_test.dart`, `core/widgets/device_frame_test.dart`, `features/drawer/presentation/views/app_drawer_test.dart`, `features/navigation/presentation/views/`): `widget_test.dart` pumps `App(authRepository: FakeAuthRepository(...))` and checks the gate after `SplashPage` (stored session → `MainNavigationPage`; none, expired or rejected by `/auth/me` → `LoginPage`), login, registration and logout; the others cover the drawer rendering, every drawer action, the offline cache and the refresh on resume. Tests that build `MainNavigationPage` call `FakeWebViewPlatform.install()` (from `package:webview_page/testing.dart`), run inside `http.runWithClient(..., () => mockClient)` so the API calls hit a `MockClient`, and call `SharedPreferences.setMockInitialValues(...)` for the cache. External links use a fake `UrlLauncherPlatform`.
 * **Items source ribbon (dev build)**: `test/helpers/fake_items_source.dart` has `FakeItemsSourceRepository`; `features/items_source/` tests the repository against a `MockClient` (source persistence, admin login errors, preview token reuse/renewal, rejected admin), the DEV/PROD/DRAFT repositories (production API, separate cache, renewal on `401`), both cubits, and the ribbon in `App(devTools: true, ...)` (hidden with `devTools: false`, label per source, switching reloads menus and drawer, login form errors, login asked again when the admin token is rejected). `core/environment/build_environment_test.dart` covers the dev build rule.
@@ -535,7 +553,7 @@ Secrets and variables set in the environment override the repository ones. Witho
 
 ## 🌐 API and data
 
-The bottom navigation menus and the drawer items come from [`rppay_api`](https://github.com/ronipaschoal/rppay_api) (PHP + MySQL, at `https://api.rppay.ronipaschoal.com.br`) and are edited in the [`rppay_admin`](https://github.com/ronipaschoal/rppay_admin) web panel. To point the app at another API (e.g. a local one), run it with `--dart-define=API_BASE_URL=http://127.0.0.1:8000`. The user's name comes from the logged-in account (see [Authentication](#authentication)); agency/account and the home/pix data are still simulated locally.
+The bottom navigation menus and the drawer items come from [`rppay_api`](https://github.com/ronipaschoal/rppay_api) (PHP + MySQL, at `https://api.rppay.ronipaschoal.com.br`) and are edited in the [`rppay_admin`](https://github.com/ronipaschoal/rppay_admin) web panel. To point the app at another API (e.g. a local one), run it with `--dart-define=API_BASE_URL=http://127.0.0.1:8000`. The user's name comes from the logged-in account (see [Authentication](#authentication)), and the balance, statement, deposit and Pix are real (see [Account, deposit and Pix](#account-deposit-and-pix)); agency/account, the card, the investments and the Pix area actions other than "Transferir" are still simulated locally.
 
 `GET /menus`: each menu is a native page (`"type": "page"`, referenced by `route`), a webview (`"type": "webview"`, opened by [`webview_page`](https://github.com/ronipaschoal/webview_page) and restricted to `WebViewConstants.allowedHosts`) or the drawer (`"type": "drawer"`):
 
@@ -600,6 +618,25 @@ To try it against a local [`rppay_api`](https://github.com/ronipaschoal/rppay_ap
 ```bash
 flutter run -d chrome --dart-define=API_BASE_URL=http://127.0.0.1:8000
 ```
+
+### Account, deposit and Pix
+
+The balance and the statement belong to the logged-in account in `rppay_api` (stored in integer cents, never floats). All routes need the session token; a `401` clears the session and goes back to the login with "Sessão expirada. Entre novamente.".
+
+| Endpoint | Body | Success | Errors |
+| --- | --- | --- | --- |
+| `GET /account` | – | `200 {"balanceCents": 12345}` | `401` |
+| `GET /account/transactions?limit=&before=` | – | `200 {"items": [...], "nextBefore": 41}` (newest first) | `401`, `422` |
+| `POST /account/deposits` | `amountCents` + `Idempotency-Key` header | `201` transaction | `401`, `422` (zero/negative, over R$ 10.000,00) |
+| `POST /pix/payments` | `amountCents`, `key`, `keyType`, `description?`, `password` + `Idempotency-Key` header | `201` transaction | `401`, `403` wrong password, `422` invalid data or "Saldo insuficiente", `429` too many wrong passwords |
+
+A transaction is `{"id", "type": "deposit" | "pix_out", "amountCents", "balanceAfterCents", "pixKey", "pixKeyType", "description", "createdAt"}`.
+
+* **Home**: `AccountCubit` (created by `MainNavigationPage`, above the tabs, so the Home and the Pix tab share it) loads the balance and the first 20 transactions; pull to refresh, "Ver mais" loads the next page, and the balance is refreshed silently when the app comes back to the foreground. Each item opens its receipt.
+* **Deposit** (quick action "Depositar"): amount with a currency mask (digits fill the cents), from R$ 0,01 to R$ 10.000,00 → the balance increases immediately → receipt.
+* **Pix** (quick action "Pix", or "Transferir" in the Pix tab): key type (CPF, CNPJ, E-mail, Celular, Chave aleatória), key (validated on the device with the API rules: CPF/CNPJ check digits, e-mail up to 77 characters, Brazilian mobile with `+55`, UUID), amount (up to the balance and R$ 10.000,00) and an optional description → confirmation screen with the summary and the account password → receipt. A wrong password shows "Senha incorreta" under the field (the session stays open); after 5 wrong passwords in a row the API blocks the Pix for 15 minutes. The Pix is simulated: it only debits the sender.
+* **Receipt** (`ReceiptPage`): amount, key and key type (Pix), description, date and time, balance after and the transaction id. After a deposit or Pix it replaces the form, and the balance and statement behind it are already refreshed.
+* **Idempotency**: every attempt sends a new UUID in `Idempotency-Key`. If the request fails without an answer (no connection or server error) and the user tries again with the same data, the same key is reused, so the API returns the original result instead of applying it twice.
 
 ### Registering a new page or icon
 

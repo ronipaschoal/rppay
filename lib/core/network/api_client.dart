@@ -78,12 +78,14 @@ class ApiClient {
   }
 
   /// POST com corpo JSON. Não trata o status: quem chama decide o que cada
-  /// um significa. Só falhas de rede viram [ApiException].
+  /// um significa. Só falhas de rede viram [ApiException]. [headers] vão
+  /// junto (ex.: `Idempotency-Key`).
   Future<ApiResponse> post(
     String path, {
     Map<String, dynamic>? body,
     String? token,
-  }) => _send('POST', path, body: body, token: token);
+    Map<String, String> headers = const {},
+  }) => _send('POST', path, body: body, token: token, headers: headers);
 
   /// GET de uma rota que responde um objeto JSON, com o mesmo tratamento de
   /// [post].
@@ -95,10 +97,12 @@ class ApiClient {
     String path, {
     Map<String, dynamic>? body,
     String? token,
+    Map<String, String> headers = const {},
   }) async {
     final client = _client ?? http.Client();
     try {
       final request = http.Request(method, Uri.parse('$baseUrl$path'))
+        ..headers.addAll(headers)
         ..headers['Accept'] = 'application/json';
       if (token != null) request.headers['Authorization'] = 'Bearer $token';
       if (body != null) {

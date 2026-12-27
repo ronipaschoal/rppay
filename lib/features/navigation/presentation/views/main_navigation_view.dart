@@ -7,7 +7,10 @@ import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_icons.dart';
 import '../../../../core/constants/web_view_constants.dart';
 import '../../../../core/widgets/custom_button.dart';
+import '../../../account/data/repositories/account_repository_impl.dart';
+import '../../../account/presentation/cubits/account_cubit.dart';
 import '../../../auth/domain/entities/auth_user_entity.dart';
+import '../../../auth/domain/repositories/auth_repository.dart';
 import '../../../auth/presentation/cubits/auth_cubit.dart';
 import '../../../drawer/data/repositories/drawer_repository_impl.dart';
 import '../../../drawer/domain/entities/drawer_item_entity.dart';
@@ -57,6 +60,15 @@ class MainNavigationPage extends StatelessWidget {
                 : ItemsSourceDrawerRepository(source: itemsSource),
           )..loadItems(),
         ),
+        BlocProvider(
+          // Saldo e extrato: aqui (e não na Home) para a Home e a aba Pix
+          // atualizarem o mesmo saldo depois de um depósito ou Pix.
+          create: (context) => AccountCubit(
+            repository: AccountRepositoryImpl(
+              auth: context.read<AuthRepository>(),
+            ),
+          )..load(),
+        ),
       ],
       // Trocou a origem no selo: recarrega menus e drawer na hora.
       child: ItemsSourceListener(
@@ -93,6 +105,7 @@ class _MainNavigationViewState extends State<MainNavigationView> {
       onResume: () {
         context.read<NavigationCubit>().refresh();
         context.read<DrawerCubit>().refresh();
+        context.read<AccountCubit>().refresh();
       },
     );
   }
@@ -177,12 +190,16 @@ class _MainNavigationViewState extends State<MainNavigationView> {
         if (context.read<NavigationCubit>().selectPage(value)) return;
         // Página registrada fora da barra: abre por cima, com botão voltar
         // (o AppBar da própria página o mostra). Rotas desconhecidas são
-        // ignoradas.
+        // ignoradas. A rota nova fica fora deste MultiBlocProvider: leva o
+        // AccountCubit junto (Home e Pix usam o saldo).
         final page = navigationPages[value];
         if (page == null) return;
-        await Navigator.of(
-          context,
-        ).push(MaterialPageRoute<void>(builder: (_) => page));
+        final account = context.read<AccountCubit>();
+        await Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => BlocProvider.value(value: account, child: page),
+          ),
+        );
       case DrawerItemAction.webview when value != null:
         final url = user.fillUrlPlaceholders(value);
         if (url == null) return _showMessage('Link indisponível');
