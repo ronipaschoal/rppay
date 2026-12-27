@@ -53,6 +53,14 @@ class AuthCubit extends Cubit<AuthState> {
   /// Login ou cadastro concluído (a sessão já foi salva pelo repositório).
   void signedIn(AuthUserEntity user) => _emit(AuthAuthenticatedState(user));
 
+  /// Uma rota da API recusou o token (401) com o usuário dentro do app:
+  /// apaga a sessão e volta ao login com o aviso de sessão expirada.
+  Future<void> sessionExpired() async {
+    if (state is! AuthAuthenticatedState) return;
+    await repository.clearSession();
+    _emit(const AuthUnauthenticatedState(message: sessionExpiredMessage));
+  }
+
   /// Sai da conta. Nunca falha: sem internet a sessão só é apagada daqui.
   Future<void> logout() async {
     try {
