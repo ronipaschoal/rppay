@@ -1,46 +1,27 @@
 import 'package:flutter/material.dart';
 import '../../../../../core/constants/app_colors.dart';
-import '../../../domain/entities/home_data_entity.dart';
+import '../../../../../core/utils/date_format.dart';
+import '../../../../../core/utils/money.dart';
+import '../../../../account/domain/entities/account_transaction_entity.dart';
 
+/// Item do extrato; o toque abre o comprovante.
 class TransactionTile extends StatelessWidget {
-  final HomeDataEntity item;
+  final AccountTransactionEntity item;
+  final VoidCallback? onTap;
 
-  const TransactionTile({super.key, required this.item});
+  /// Relógio para "Hoje"/"Ontem" (trocado nos testes).
+  final DateTime? now;
+
+  const TransactionTile({super.key, required this.item, this.onTap, this.now});
 
   @override
   Widget build(BuildContext context) {
-    IconData iconData;
-    Color iconColor;
-
-    switch (item.category) {
-      case 'Salário':
-        iconData = Icons.work_outline;
-        iconColor = Colors.green;
-        break;
-      case 'Alimentação':
-        iconData = Icons.restaurant;
-        iconColor = Colors.orange;
-        break;
-      case 'Transporte':
-        iconData = Icons.directions_car_outlined;
-        iconColor = Colors.blue;
-        break;
-      case 'Entretenimento':
-        iconData = Icons.movie_outlined;
-        iconColor = Colors.purple;
-        break;
-      case 'Investimentos':
-        iconData = Icons.trending_up;
-        iconColor = Colors.teal;
-        break;
-      case 'Saúde':
-        iconData = Icons.local_hospital_outlined;
-        iconColor = Colors.red;
-        break;
-      default:
-        iconData = item.isIncome ? Icons.arrow_downward : Icons.arrow_upward;
-        iconColor = item.isIncome ? Colors.green : Colors.grey;
-    }
+    final (iconData, iconColor) = item.isIncome
+        ? (Icons.arrow_downward, Colors.green)
+        : (Icons.pix, AppColors.primary);
+    final detail = item.isIncome
+        ? 'Depósito na conta'
+        : item.description ?? 'Para ${item.formattedPixKey ?? ''}';
 
     return Card(
       elevation: 0,
@@ -50,6 +31,7 @@ class TransactionTile extends StatelessWidget {
         side: BorderSide(color: Colors.grey.shade200),
       ),
       child: ListTile(
+        onTap: onTap,
         leading: CircleAvatar(
           backgroundColor: iconColor.withValues(alpha: 0.1),
           child: Icon(iconData, color: iconColor, size: 20),
@@ -59,11 +41,13 @@ class TransactionTile extends StatelessWidget {
           style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
         ),
         subtitle: Text(
-          '${item.description} • ${item.date}',
+          '$detail • ${DateFormatBr.relative(item.createdAt, now: now)}',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
           style: const TextStyle(fontSize: 12),
         ),
         trailing: Text(
-          '${item.isIncome ? '+' : '-'} R\$ ${item.amount.toStringAsFixed(2)}',
+          '${item.isIncome ? '+' : '-'} ${Money.format(item.amountCents)}',
           style: TextStyle(
             fontWeight: FontWeight.bold,
             fontSize: 14,

@@ -26,11 +26,17 @@ class ApiResponse {
 
 /// Cliente da API do RP Pay (`rppay_api`).
 class ApiClient {
+  /// API de produção.
+  static const productionBaseUrl = 'https://api.rppay.ronipaschoal.com.br';
+
+  /// API de desenvolvimento (usada pelo build dev, via `--dart-define`).
+  static const developmentBaseUrl = 'https://dev.api.rppay.ronipaschoal.com.br';
+
   /// Endereço da API. Para apontar para outra (ex.: local), rode com
   /// `--dart-define=API_BASE_URL=http://127.0.0.1:8000`.
   static const defaultBaseUrl = String.fromEnvironment(
     'API_BASE_URL',
-    defaultValue: 'https://api.rppay.ronipaschoal.com.br',
+    defaultValue: productionBaseUrl,
   );
 
   static const _timeout = Duration(seconds: 15);
@@ -72,12 +78,14 @@ class ApiClient {
   }
 
   /// POST com corpo JSON. Não trata o status: quem chama decide o que cada
-  /// um significa. Só falhas de rede viram [ApiException].
+  /// um significa. Só falhas de rede viram [ApiException]. [headers] vão
+  /// junto (ex.: `Idempotency-Key`).
   Future<ApiResponse> post(
     String path, {
     Map<String, dynamic>? body,
     String? token,
-  }) => _send('POST', path, body: body, token: token);
+    Map<String, String> headers = const {},
+  }) => _send('POST', path, body: body, token: token, headers: headers);
 
   /// GET de uma rota que responde um objeto JSON, com o mesmo tratamento de
   /// [post].
@@ -89,10 +97,12 @@ class ApiClient {
     String path, {
     Map<String, dynamic>? body,
     String? token,
+    Map<String, String> headers = const {},
   }) async {
     final client = _client ?? http.Client();
     try {
       final request = http.Request(method, Uri.parse('$baseUrl$path'))
+        ..headers.addAll(headers)
         ..headers['Accept'] = 'application/json';
       if (token != null) request.headers['Authorization'] = 'Bearer $token';
       if (body != null) {

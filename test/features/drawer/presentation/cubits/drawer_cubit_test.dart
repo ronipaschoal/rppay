@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rppay/core/preview/preview_mode.dart';
@@ -5,6 +7,21 @@ import 'package:rppay/features/drawer/domain/entities/drawer_item_entity.dart';
 import 'package:rppay/features/drawer/domain/repositories/drawer_repository.dart';
 import 'package:rppay/features/drawer/presentation/cubits/drawer_cubit.dart';
 import 'package:rppay/features/drawer/presentation/cubits/drawer_state.dart';
+
+/// Cada `getItems` espera o próximo [Completer] de [responses].
+class _SlowDrawerRepository implements DrawerRepository {
+  final responses = <Completer<List<DrawerItemEntity>>>[];
+
+  @override
+  Future<List<DrawerItemEntity>> getItems() {
+    final completer = Completer<List<DrawerItemEntity>>();
+    responses.add(completer);
+    return completer.future;
+  }
+
+  @override
+  Future<List<DrawerItemEntity>?> getCachedItems() async => null;
+}
 
 class _FakeDrawerRepository implements DrawerRepository {
   _FakeDrawerRepository({this.items = const [], this.error, this.cached});
@@ -126,5 +143,25 @@ void main() {
         ),
       ],
     );
+
+    test('loadItems de novo descarta a resposta da carga anterior', () async {
+      final repository = _SlowDrawerRepository();
+      final cubit = DrawerCubit(repository: repository);
+      const other = [DrawerItemEntity(kind: DrawerItemKind.divider)];
+
+      final first = cubit.loadItems();
+      await Future<void>.delayed(Duration.zero);
+      final second = cubit.loadItems();
+      await Future<void>.delayed(Duration.zero);
+      expect(repository.responses, hasLength(2));
+
+      repository.responses[1].complete(other);
+      await second;
+      repository.responses[0].complete(items);
+      await first;
+
+      expect(cubit.state, const DrawerSuccessState(other));
+      await cubit.close();
+    });
   });
 }

@@ -1,10 +1,18 @@
 import 'package:flutter/material.dart';
 import '../../../../../core/constants/app_colors.dart';
+import '../../../../../core/utils/money.dart';
 
 class BalanceCard extends StatelessWidget {
   final bool showBalance;
 
-  const BalanceCard({super.key, required this.showBalance});
+  /// Saldo da conta, vindo da API.
+  final int balanceCents;
+
+  const BalanceCard({
+    super.key,
+    required this.showBalance,
+    required this.balanceCents,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -40,41 +48,12 @@ class BalanceCard extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            showBalance ? 'R\$ 12.450,80' : 'R\$ ••••••',
+            showBalance ? Money.format(balanceCents) : 'R\$ ••••••',
             style: const TextStyle(
               color: Colors.white,
               fontSize: 28,
               fontWeight: FontWeight.bold,
             ),
-          ),
-          const SizedBox(height: 16),
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 4,
-                ),
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.2),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: const Row(
-                  children: [
-                    Icon(
-                      Icons.trending_up,
-                      color: Colors.greenAccent,
-                      size: 16,
-                    ),
-                    SizedBox(width: 4),
-                    Text(
-                      '+12% este mês',
-                      style: TextStyle(color: Colors.white, fontSize: 12),
-                    ),
-                  ],
-                ),
-              ),
-            ],
           ),
         ],
       ),
