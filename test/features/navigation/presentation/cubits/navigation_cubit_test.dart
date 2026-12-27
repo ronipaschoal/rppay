@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rppay/core/preview/preview_mode.dart';
@@ -25,6 +27,21 @@ class _FakeNavigationRepository implements NavigationRepository {
 
   @override
   Future<List<NavigationMenuEntity>?> getCachedMenus() async => cached;
+}
+
+/// Cada `getMenus` espera o próximo [Completer] de [responses].
+class _SlowNavigationRepository implements NavigationRepository {
+  final responses = <Completer<List<NavigationMenuEntity>>>[];
+
+  @override
+  Future<List<NavigationMenuEntity>> getMenus() {
+    final completer = Completer<List<NavigationMenuEntity>>();
+    responses.add(completer);
+    return completer.future;
+  }
+
+  @override
+  Future<List<NavigationMenuEntity>?> getCachedMenus() async => null;
 }
 
 class _FakeUserRepository implements UserRepository {
@@ -464,6 +481,29 @@ void main() {
       expect(cubit.selectPage('pix'), true); // Já selecionada.
       expect(cubit.selectPage('cards'), false);
       expect((cubit.state as NavigationSuccessState).currentIndex, 1);
+      await cubit.close();
+    });
+
+    test('loadMenus de novo descarta a resposta da carga anterior', () async {
+      final repository = _SlowNavigationRepository();
+      final cubit = NavigationCubit(
+        repository: repository,
+        userRepository: _FakeUserRepository(),
+        pageRoutes: pageRoutes,
+      );
+
+      final first = cubit.loadMenus();
+      await Future<void>.delayed(Duration.zero);
+      final second = cubit.loadMenus();
+      await Future<void>.delayed(Duration.zero);
+      expect(repository.responses, hasLength(2));
+
+      repository.responses[1].complete([pix, drawer]);
+      await second;
+      repository.responses[0].complete([home, site, drawer]);
+      await first;
+
+      expect((cubit.state as NavigationSuccessState).menus, [pix, drawer]);
       await cubit.close();
     });
   });

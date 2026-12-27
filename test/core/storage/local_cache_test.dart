@@ -31,5 +31,23 @@ void main() {
       expect(await LocalCache().readList('menus'), isNull);
       expect(await LocalCache().readList('drawer-items'), isNull);
     });
+
+    test('namespace separa os caches', () async {
+      await LocalCache().writeList('menus', [
+        {'label': 'Dev'},
+      ]);
+      await const LocalCache(namespace: 'prod:').writeList('menus', [
+        {'label': 'Prod'},
+      ]);
+
+      expect(await LocalCache().readList('menus'), [
+        {'label': 'Dev'},
+      ]);
+      expect(await const LocalCache(namespace: 'prod:').readList('menus'), [
+        {'label': 'Prod'},
+      ]);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('cache:prod:menus'), isNotNull);
+    });
   });
 }

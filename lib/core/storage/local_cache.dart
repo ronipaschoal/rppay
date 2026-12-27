@@ -8,11 +8,17 @@ import 'package:shared_preferences/shared_preferences.dart';
 class LocalCache {
   static const _prefix = 'cache:';
 
+  /// Separa caches de origens diferentes (ex.: `prod:` para os itens de
+  /// produção vistos no build dev): a chave fica `cache:<namespace><key>`.
+  final String namespace;
+
+  const LocalCache({this.namespace = ''});
+
   /// Lista salva em [key]; `null` se não houver ou estiver corrompida.
   Future<List<Map<String, dynamic>>?> readList(String key) async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final raw = prefs.getString('$_prefix$key');
+      final raw = prefs.getString('$_prefix$namespace$key');
       if (raw == null) return null;
       final decoded = jsonDecode(raw);
       if (decoded is! List) return null;
@@ -26,7 +32,7 @@ class LocalCache {
   Future<void> writeList(String key, List<Map<String, dynamic>> value) async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString('$_prefix$key', jsonEncode(value));
+      await prefs.setString('$_prefix$namespace$key', jsonEncode(value));
     } catch (_) {
       // Sem cache o app só não abre offline; não é motivo para falhar.
     }

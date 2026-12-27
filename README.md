@@ -112,6 +112,9 @@ lib/
 │   │   ├── app_icons.dart                     # Icons the API can reference by name
 │   │   └── web_view_constants.dart            # Hosts the webviews may open
 │   │
+│   ├── environment/
+│   │   └── build_environment.dart             # Dev build detection (flavor / API_BASE_URL)
+│   │
 │   ├── network/
 │   │   └── api_client.dart                    # rppay_api client (GET/POST, API_BASE_URL)
 │   │
@@ -204,6 +207,32 @@ lib/
 │   │       │   └── drawer_item_model.dart     # fromJson (invalid items are ignored)
 │   │       └── repositories/
 │   │           └── drawer_repository_impl.dart # GET /drawer-items from rppay_api
+│   │
+│   ├── items_source/                          # 🎗️ Dev build only: DEV/PROD/DRAFT ribbon
+│   │   ├── presentation/
+│   │   │   ├── cubits/
+│   │   │   │   ├── items_source_cubit.dart    # Chosen source + production admin session
+│   │   │   │   ├── items_source_state.dart
+│   │   │   │   ├── admin_login_cubit.dart     # Production admin login form
+│   │   │   │   └── admin_login_state.dart
+│   │   │   └── views/
+│   │   │       ├── items_source_ribbon.dart   # Corner ribbon (opens the sheet)
+│   │   │       ├── items_source_listener.dart # Reloads menus/drawer on change
+│   │   │       └── widgets/
+│   │   │           ├── items_source_sheet.dart # Dev / Produção (publicado) / (rascunho)
+│   │   │           └── admin_login_form.dart  # Production admin username + password
+│   │   ├── domain/
+│   │   │   ├── entities/
+│   │   │   │   ├── items_source.dart          # dev | prod | draft
+│   │   │   │   └── items_source_failures.dart
+│   │   │   └── repositories/
+│   │   │       └── items_source_repository.dart
+│   │   └── data/
+│   │       └── repositories/
+│   │           ├── items_source_repository_impl.dart # Source pref + admin/preview tokens
+│   │           ├── items_source_resolver.dart # Runs a read against the chosen source
+│   │           ├── items_source_navigation_repository.dart # Menus from the chosen source
+│   │           └── items_source_drawer_repository.dart     # Drawer items from it
 │   │
 │   ├── user/                                  # 👤 Logged-in user (no screen of its own)
 │   │   ├── domain/
@@ -405,7 +434,7 @@ flutter run --flavor dev --dart-define=API_BASE_URL=https://dev.api.rppay.ronipa
 flutter build apk --release --flavor dev --dart-define=API_BASE_URL=https://dev.api.rppay.ronipaschoal.com.br
 ```
 
-The APKs land in `build/app/outputs/flutter-apk/app-prod-release.apk` and `app-dev-release.apk`. Each flavor is a separate app, so the login (`flutter_secure_storage`) and the cache are separate too.
+The APKs land in `build/app/outputs/flutter-apk/app-prod-release.apk` and `app-dev-release.apk`. The dev build shows the DEV/PROD/DRAFT ribbon (see [Items source ribbon](#items-source-ribbon-dev-build)). Each flavor is a separate app, so the login (`flutter_secure_storage`) and the cache are separate too.
 
 > ℹ️ Flavors are **Android only**. iOS, macOS, web, Windows and Linux have no flavors and are built without `--flavor` (the web CI build is unchanged). `default-flavor: prod` in `pubspec.yaml` is deliberately not used: Flutter applies it to iOS/macOS too, which then look for a `prod` Xcode scheme and fail.
 
@@ -457,13 +486,14 @@ flutter analyze
 flutter test
 ```
 
-There are 187 tests, in `test/`, mirroring the structure of `lib/` (e.g. `lib/features/home/presentation/cubits/home_cubit.dart` → `test/features/home/presentation/cubits/home_cubit_test.dart`):
+There are 241 tests, in `test/`, mirroring the structure of `lib/` (e.g. `lib/features/home/presentation/cubits/home_cubit.dart` → `test/features/home/presentation/cubits/home_cubit_test.dart`):
 
 * **Cubits** are tested with `bloc_test` against hand-written fake repositories that implement the feature's abstract repository.
 * **API repositories** (`navigation`, `drawer`, `auth`) and `ApiClient` are tested with `MockClient` (including the draft preview: `?preview=` query, no cache, `401` → expired preview) from `package:http/testing.dart`, passed through `ApiClient(client: ...)`.
 * **Models and entities** are tested directly (JSON parsing, `{user.*}` placeholders).
 * **Auth**: cubits and the login/register screens use `FakeAuthRepository` from `test/helpers/fake_auth.dart`; `withAuth(...)` wraps a page with the `AuthRepository` and a logged-in `AuthCubit`, as `App` provides them.
 * **Widget tests** (`widget_test.dart`, `core/widgets/device_frame_test.dart`, `features/drawer/presentation/views/app_drawer_test.dart`, `features/navigation/presentation/views/`): `widget_test.dart` pumps `App(authRepository: FakeAuthRepository(...))` and checks the gate after `SplashPage` (stored session → `MainNavigationPage`; none, expired or rejected by `/auth/me` → `LoginPage`), login, registration and logout; the others cover the drawer rendering, every drawer action, the offline cache and the refresh on resume. Tests that build `MainNavigationPage` call `FakeWebViewPlatform.install()` (from `package:webview_page/testing.dart`), run inside `http.runWithClient(..., () => mockClient)` so the API calls hit a `MockClient`, and call `SharedPreferences.setMockInitialValues(...)` for the cache. External links use a fake `UrlLauncherPlatform`.
+* **Items source ribbon (dev build)**: `test/helpers/fake_items_source.dart` has `FakeItemsSourceRepository`; `features/items_source/` tests the repository against a `MockClient` (source persistence, admin login errors, preview token reuse/renewal, rejected admin), the DEV/PROD/DRAFT repositories (production API, separate cache, renewal on `401`), both cubits, and the ribbon in `App(devTools: true, ...)` (hidden with `devTools: false`, label per source, switching reloads menus and drawer, login form errors, login asked again when the admin token is rejected). `core/environment/build_environment_test.dart` covers the dev build rule.
 * **Platform settings**: `app/orientation_test.dart` checks `lockPortrait()` and that the Android manifest and the iOS `Info.plist` only declare portrait; `core/constants/web_view_constants_test.dart` and `main_navigation_view_test.dart` check the fixed Android text zoom in the bottom bar and drawer webviews.
 
 ## 🔄 CI/CD
@@ -593,6 +623,22 @@ The menus and drawer items are edited as drafts in [`rppay_admin`](https://githu
 * If the API answers `401` (expired or invalid token) the app shows "Pré-visualização expirada — recarregue o simulador" (the API never falls back to the published version). The simulator gets a new token before the old one expires and reloads the app by itself.
 * The draft only exists for the app of the **same environment** as the admin panel (the token belongs to that panel's API): the production admin previews the production app, the dev admin the dev app. With the other environment's app selected, the simulator shows its published version.
 * Login is still required inside the simulator: it is the real app, and the account is an app account (not the admin's). On web the session is kept in the browser storage of the iframe, which browsers keep separate per embedding site, so logging in inside the simulator doesn't affect the app opened directly (and vice versa).
+
+### Items source ribbon (dev build)
+
+The dev build shows a ribbon in the top-right corner (like Flutter's debug banner) saying where the bottom-bar menus and the drawer items come from:
+
+| Ribbon | Source | Cache |
+| ------ | ------ | ----- |
+| **DEV** (orange, default) | dev API (`API_BASE_URL`), as before | normal (`cache:menus`, `cache:drawer-items`) |
+| **PROD** (green) | published items of the production API (`https://api.rppay.ronipaschoal.com.br`) | separate (`cache:prod:menus`, `cache:prod:drawer-items`) |
+| **DRAFT** (purple) | production draft (`?preview=<token>`) | none |
+
+Tap the ribbon to open a sheet with **Dev**, **Produção (publicado)** and **Produção (rascunho)**. The choice is saved on the device (`shared_preferences`, key `dev:items-source`) and the menus and drawer reload at once. Only those items change source: login, account, balance, Pix and everything else keep using the dev API. Webview urls keep their `{user.*}` placeholders and the `allowedHosts` check.
+
+* **Draft** needs a **production admin** login (username and password of the production `rppay_admin`), asked in the sheet the first time. The app calls `POST /admin/login` on the production API and stores only the admin token (valid 12 h) in `SecureStorage` (never the password); then `POST /admin/preview-token` gives a 1-hour preview token, kept in memory and renewed when less than 5 minutes are left or when the API answers `401`. If the admin token itself is rejected (or has expired), the token is deleted and the login form opens again (cancelling it goes back to Dev). **Sair do admin de produção** in the sheet logs out (and goes back to Dev if the draft was selected). Errors are shown as the API sends them (wrong credentials, 429 "Muitas tentativas…").
+* **Which builds have it**: the Android `dev` flavor, or a build without flavor (web, iOS, desktop) whose `API_BASE_URL` is the dev API (`BuildEnvironment.isDevBuild`, a compile-time constant). The production build (flavor `prod` or the default production API) has no ribbon and none of this code runs. It is also hidden inside the admin simulator (`?preview=` in the url), which must show exactly the dev draft.
+* **Web (dev.rppay…)**: **PROD** works (the public routes allow any origin), but **DRAFT** doesn't: the production API only allows its `ADMIN_ORIGINS` (the production admin panel) to call `/admin/*`, so the browser blocks the login and the app explains it. Use the Android dev build for the production draft, or add `https://dev.rppay.ronipaschoal.com.br` to the production API's `ADMIN_ORIGINS`.
 
 ## 💡 Technical decisions
 

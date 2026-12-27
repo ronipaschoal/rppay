@@ -26,11 +26,17 @@ class ApiResponse {
 
 /// Cliente da API do RP Pay (`rppay_api`).
 class ApiClient {
+  /// API de produção.
+  static const productionBaseUrl = 'https://api.rppay.ronipaschoal.com.br';
+
+  /// API de desenvolvimento (usada pelo build dev, via `--dart-define`).
+  static const developmentBaseUrl = 'https://dev.api.rppay.ronipaschoal.com.br';
+
   /// Endereço da API. Para apontar para outra (ex.: local), rode com
   /// `--dart-define=API_BASE_URL=http://127.0.0.1:8000`.
   static const defaultBaseUrl = String.fromEnvironment(
     'API_BASE_URL',
-    defaultValue: 'https://api.rppay.ronipaschoal.com.br',
+    defaultValue: productionBaseUrl,
   );
 
   static const _timeout = Duration(seconds: 15);

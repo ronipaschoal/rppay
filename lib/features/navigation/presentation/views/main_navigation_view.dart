@@ -14,6 +14,10 @@ import '../../../drawer/domain/entities/drawer_item_entity.dart';
 import '../../../drawer/presentation/cubits/drawer_cubit.dart';
 import '../../../drawer/presentation/views/app_drawer.dart';
 import '../../../drawer/presentation/views/widgets/logout_dialog.dart';
+import '../../../items_source/data/repositories/items_source_drawer_repository.dart';
+import '../../../items_source/data/repositories/items_source_navigation_repository.dart';
+import '../../../items_source/domain/repositories/items_source_repository.dart';
+import '../../../items_source/presentation/views/items_source_listener.dart';
 import '../../../user/data/repositories/user_repository_impl.dart';
 import '../../../user/domain/entities/user_entity.dart';
 import '../../data/repositories/navigation_repository_impl.dart';
@@ -30,11 +34,15 @@ class MainNavigationPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Só no build dev há origem escolhida no selo (DEV, PROD ou DRAFT).
+    final itemsSource = context.read<ItemsSourceRepository?>();
     return MultiBlocProvider(
       providers: [
         BlocProvider(
           create: (context) => NavigationCubit(
-            repository: NavigationRepositoryImpl(),
+            repository: itemsSource == null
+                ? NavigationRepositoryImpl()
+                : ItemsSourceNavigationRepository(source: itemsSource),
             userRepository: UserRepositoryImpl(account: user),
             pageRoutes: navigationPages.keys.toSet(),
           )..loadMenus(),
@@ -43,11 +51,21 @@ class MainNavigationPage extends StatelessWidget {
           // Carrega já na abertura (e não só quando o drawer abre), para que
           // os itens fiquem salvos no aparelho e o drawer abra sem internet.
           lazy: false,
-          create: (context) =>
-              DrawerCubit(repository: DrawerRepositoryImpl())..loadItems(),
+          create: (context) => DrawerCubit(
+            repository: itemsSource == null
+                ? DrawerRepositoryImpl()
+                : ItemsSourceDrawerRepository(source: itemsSource),
+          )..loadItems(),
         ),
       ],
-      child: const MainNavigationView(),
+      // Trocou a origem no selo: recarrega menus e drawer na hora.
+      child: ItemsSourceListener(
+        onChanged: (context) {
+          context.read<NavigationCubit>().loadMenus();
+          context.read<DrawerCubit>().loadItems();
+        },
+        child: const MainNavigationView(),
+      ),
     );
   }
 }
