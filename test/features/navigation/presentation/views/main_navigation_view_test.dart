@@ -75,7 +75,9 @@ void main() {
 
     expect(find.byType(NavigationBar), findsOneWidget);
     expect(find.text('Menu'), findsOneWidget);
-    expect(find.textContaining('Sem conexão'), findsNothing);
+    // O único erro é o do saldo na Home (o saldo não fica salvo no aparelho).
+    expect(find.textContaining('Sem conexão'), findsOneWidget);
+    expect(find.text('Dashboard'), findsOneWidget);
 
     // O drawer também abre com os itens salvos.
     await tester.tap(find.text('Menu'));
@@ -149,6 +151,8 @@ void main() {
       return switch (request.url.path) {
         '/menus' => _json(_menus),
         '/drawer-items' => _json(_drawerItems),
+        '/account' => _json({'balanceCents': 12345}),
+        '/account/transactions' => _json({'items': [], 'nextBefore': null}),
         _ => http.Response('', 404),
       };
     });
@@ -166,6 +170,8 @@ void main() {
 
     expect(find.byType(NavigationBar), findsOneWidget);
     expect(find.textContaining('Sem conexão'), findsNothing);
+    // O saldo da Home também continua na tela.
+    expect(find.text('R\$ 123,45'), findsOneWidget);
   });
 
   group('zoom de texto das webviews', () {

@@ -23,8 +23,9 @@ class PreviewMode {
 }
 
 /// O token de pré-visualização venceu ou é inválido (a API respondeu 401).
+/// Os cubits de menus e drawer mostram a [message] como está.
 class PreviewExpiredException extends ApiException {
   static const text = 'Pré-visualização expirada — recarregue o simulador';
 
-  const PreviewExpiredException() : super(text);
+  const PreviewExpiredException([super.message = text]);
 }

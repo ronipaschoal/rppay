@@ -78,6 +78,24 @@ void main() {
       expect(response.body, {'name': 'Área'});
     });
 
+    test('post manda os headers extras (ex.: Idempotency-Key)', () async {
+      late http.Request sent;
+      final api = _api((request) async {
+        sent = request;
+        return http.Response('{}', 201);
+      });
+
+      await api.post(
+        '/account/deposits',
+        body: {'amountCents': 100},
+        token: 'abc',
+        headers: {'Idempotency-Key': 'chave-1'},
+      );
+
+      expect(sent.headers['Idempotency-Key'], 'chave-1');
+      expect(sent.headers['Authorization'], 'Bearer abc');
+    });
+
     test('get sem token não manda Authorization', () async {
       late http.Request sent;
       final api = _api((request) async {

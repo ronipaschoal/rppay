@@ -5,6 +5,7 @@ import '../cubits/pix_cubit.dart';
 import '../cubits/pix_state.dart';
 import '../../data/repositories/pix_repository_impl.dart';
 import '../../domain/entities/pix_action_entity.dart';
+import 'pix_transfer_view.dart';
 
 class PixPage extends StatelessWidget {
   const PixPage({super.key});
@@ -101,6 +102,12 @@ class PixView extends StatelessWidget {
                       subtitle: Text(action.subtitle),
                       trailing: const Icon(Icons.chevron_right),
                       onTap: () {
+                        // Só "Transferir" é real (Pix por chave); as outras
+                        // ações ainda são simuladas.
+                        if (action.type == PixActionType.transfer) {
+                          PixTransferPage.open(context);
+                          return;
+                        }
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(content: Text('Ação Pix: ${action.title}')),
                         );
