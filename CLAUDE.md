@@ -6,6 +6,12 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 RP Pay (`rppay`) is a fictional payments app built as a personal Flutter/Dart study project. The README is written in English and in-code comments in Portuguese; match each when editing.
 
+## Working rules
+
+- **Keep the README in sync.** Whenever it makes sense, update `README.md` in the same change: if you change behavior, commands, flavors, CI, security headers or the architecture described there, edit the matching README section so it keeps describing what the code does.
+- **Write tests.** New features and bug fixes come with tests: cubit tests (`bloc_test` + fake repositories), widget tests for views, and repository tests with `MockClient` for API calls, as described in "Tests" below. Run `flutter analyze` and `flutter test` before opening a PR and fix any failure.
+- **Pull requests** are opened as drafts targeting `dev` (`gh pr create --draft --base dev`).
+
 ## Commands
 
 ```bash
