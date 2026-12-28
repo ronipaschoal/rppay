@@ -8,6 +8,7 @@ import 'auth_state.dart';
 class AuthCubit extends Cubit<AuthState> {
   static const sessionExpiredMessage = 'Sessão expirada. Entre novamente.';
   static const loggedOutMessage = 'Você saiu da conta';
+  static const accountDeletedMessage = 'Sua conta foi excluída';
 
   final AuthRepository repository;
 
@@ -60,6 +61,11 @@ class AuthCubit extends Cubit<AuthState> {
     await repository.clearSession();
     _emit(const AuthUnauthenticatedState(message: sessionExpiredMessage));
   }
+
+  /// A conta foi excluída (o repositório já apagou a sessão): volta ao login
+  /// com o aviso de conta excluída.
+  void accountDeleted() =>
+      _emit(const AuthUnauthenticatedState(message: accountDeletedMessage));
 
   /// Sai da conta. Nunca falha: sem internet a sessão só é apagada daqui.
   Future<void> logout() async {

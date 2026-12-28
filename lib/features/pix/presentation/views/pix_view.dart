@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/widgets/demo_notice.dart';
 import '../cubits/pix_cubit.dart';
 import '../cubits/pix_state.dart';
 import '../../data/repositories/pix_repository_impl.dart';
@@ -26,7 +27,7 @@ class PixView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Área Pix')),
+      appBar: AppBar(title: const Text('Área Pix (simulado)')),
       body: BlocBuilder<PixCubit, PixState>(
         builder: (context, state) {
           if (state is PixLoadingState) {
@@ -55,7 +56,7 @@ class PixView extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'Envie e receba Pix',
+                              'Envie e receba Pix (simulado)',
                               style: TextStyle(
                                 fontSize: 18,
                                 fontWeight: FontWeight.bold,
@@ -76,6 +77,8 @@ class PixView extends StatelessWidget {
                     ],
                   ),
                 ),
+                const SizedBox(height: 12),
+                const DemoNotice(message: DemoNotice.pixMessage),
                 const SizedBox(height: 24),
                 const Text(
                   'Ações Rápidas',

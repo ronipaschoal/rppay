@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/utils/money.dart';
 import '../../../../core/widgets/custom_button.dart';
+import '../../../../core/widgets/demo_notice.dart';
 import '../../../account/data/repositories/account_repository_impl.dart';
 import '../../../auth/domain/repositories/auth_repository.dart';
 import '../../../auth/presentation/cubits/auth_cubit.dart';
@@ -68,7 +69,7 @@ class _PixConfirmViewState extends State<PixConfirmView> {
         final isLoading = state is PixPaymentLoadingState;
         final error = state is PixPaymentErrorState ? state : null;
         return Scaffold(
-          appBar: AppBar(title: const Text('Confirmar Pix')),
+          appBar: AppBar(title: const Text('Confirmar Pix (simulado)')),
           body: Form(
             key: _formKey,
             child: ListView(
@@ -112,6 +113,8 @@ class _PixConfirmViewState extends State<PixConfirmView> {
                     ],
                   ),
                 ),
+                const SizedBox(height: 16),
+                const DemoNotice(message: DemoNotice.pixMessage),
                 const SizedBox(height: 24),
                 if (error != null && !error.wrongPassword)
                   AuthErrorBanner(message: error.message),

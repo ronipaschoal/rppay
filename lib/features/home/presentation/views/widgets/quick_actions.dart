@@ -14,7 +14,7 @@ class QuickActions extends StatelessWidget {
   Widget build(BuildContext context) {
     // Pagar, Transferir, Recarga e Cobrar ainda são simulados.
     final actions = <(IconData, String, VoidCallback?)>[
-      (Icons.pix, 'Pix', onPix),
+      (Icons.pix, 'Pix (simulado)', onPix),
       (Icons.savings_outlined, 'Depositar', onDeposit),
       (Icons.qr_code_scanner, 'Pagar', null),
       (Icons.swap_horiz, 'Transferir', null),

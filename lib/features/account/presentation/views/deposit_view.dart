@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/utils/money.dart';
+import '../../../../core/widgets/demo_notice.dart';
 import '../../../../core/widgets/amount_field.dart';
 import '../../../../core/widgets/custom_button.dart';
 import '../../../auth/domain/repositories/auth_repository.dart';
@@ -100,6 +101,8 @@ class _DepositViewState extends State<DepositView> {
                   'O valor entra na hora no seu saldo.',
                   style: TextStyle(color: AppColors.textSecondary),
                 ),
+                const SizedBox(height: 16),
+                const DemoNotice(),
                 const SizedBox(height: 24),
                 if (state is DepositErrorState)
                   AuthErrorBanner(message: state.message),
