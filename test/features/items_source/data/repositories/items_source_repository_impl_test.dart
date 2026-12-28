@@ -273,4 +273,22 @@ void main() {
       isNull,
     );
   });
+
+  test('logoutAdmin apaga o token mesmo se /admin/logout falhar e não muda a '
+      'origem (quem troca é o cubit)', () async {
+    final repository = build();
+    await repository.saveSource(ItemsSource.draft);
+    await repository.loginAdmin(username: 'roni', password: 'senha');
+    api.handler = (_) => http.Response('', 500);
+
+    await repository.logoutAdmin();
+
+    expect(api.paths.last, '/admin/logout');
+    expect(await repository.hasAdminSession(), isFalse);
+    expect(
+      await storage.read(ItemsSourceRepositoryImpl.adminSessionKey),
+      isNull,
+    );
+    expect(await repository.getSource(), ItemsSource.draft);
+  });
 }

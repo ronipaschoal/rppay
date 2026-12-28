@@ -76,12 +76,14 @@ class ItemsSourceCubit extends Cubit<ItemsSourceState> {
     );
   }
 
-  /// Sai do admin de produção. Se o rascunho estava em uso, volta para dev.
+  /// Sai do admin de produção. Se o rascunho estava em uso, passa para a
+  /// produção publicada (mesma API, sem precisar de login); senão mantém a
+  /// origem atual.
   Future<void> logoutAdmin() async {
     await repository.logoutAdmin();
     var source = state.source;
     if (source == ItemsSource.draft) {
-      source = ItemsSource.dev;
+      source = ItemsSource.prod;
       await repository.saveSource(source);
     }
     _emit(ItemsSourceLoadedState(source: source, hasAdminSession: false));
