@@ -151,4 +151,17 @@ void main() {
       verify: (_) => expect(repository.clearCalls, 0),
     );
   });
+
+  group('AuthCubit.accountDeleted', () {
+    blocTest<AuthCubit, AuthState>(
+      'volta ao login com o aviso de conta excluída',
+      setUp: () => repository = FakeAuthRepository(),
+      build: build,
+      seed: () => const AuthAuthenticatedState(testUser),
+      act: (cubit) => cubit.accountDeleted(),
+      expect: () => const [
+        AuthUnauthenticatedState(message: AuthCubit.accountDeletedMessage),
+      ],
+    );
+  });
 }

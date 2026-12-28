@@ -43,3 +43,9 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# Assinatura de release (Google Play): nunca versionar a chave nem as senhas.
+key.properties
+**/key.properties
+*.jks
+*.keystore

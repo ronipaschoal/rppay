@@ -37,6 +37,10 @@ Options -Indexes
     Header set Cache-Control "no-cache" "expr=%{CONTENT_TYPE} =~ m#^text/html#"
 </IfModule>
 
+# privacy.html e delete-account.html (exigidas pelo Google Play) são arquivos
+# estáticos servidos como estão: não há reescrita para o index.html, e eles
+# recebem os mesmos cabeçalhos (e o no-cache, por serem text/html).
+
 # Estado do deploy por FTP: nunca deve ser baixado.
 <Files ".ftp-deploy-sync-state.json">
     Require all denied

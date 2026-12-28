@@ -6,6 +6,10 @@ enum AuthFailureType {
   /// 401: e-mail/senha errados no login, ou token inválido/expirado.
   unauthorized,
 
+  /// 403: senha da conta errada ao confirmar uma ação (ex.: excluir a
+  /// conta). A sessão continua valendo.
+  wrongPassword,
+
   /// 409: já existe uma conta com o e-mail.
   emailTaken,
 

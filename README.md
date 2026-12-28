@@ -36,6 +36,10 @@ Currently, the project includes:
 * Dev build only: a DEV/PROD/DRAFT corner ribbon to load the menus and drawer items from the dev API, production (published) or the production draft (see [Items source ribbon](#items-source-ribbon-dev-build))
 * Portrait only on Android and iOS (see [Platform settings](#platform-settings))
 * Android `prod` and `dev` flavors that can be installed side by side (see [Android flavors](#android-flavors)), with a launcher icon that reproduces the splash logo
+* In-app account deletion ("Excluir conta" in the drawer, confirmed with the password), required by Google Play (see [Authentication](#authentication))
+* Demo notice ("App de demonstração — nenhum dinheiro real é movimentado") on login/registration, the home, deposit, Pix and receipts; the Pix is always called "Pix (simulado)" and is not integrated with the real Pix
+* Privacy policy and account deletion pages on the site ([`privacy.html`](https://rppay.ronipaschoal.com.br/privacy.html), [`delete-account.html`](https://rppay.ronipaschoal.com.br/delete-account.html)), linked from the login/registration screens and the drawer
+* Google Play release: signed AAB from `android/key.properties` or the CI secrets, plus the store listing drafts in `docs/play-store/` (see [Google Play release](#google-play-release))
 
 New features and improvements will be added as the study evolves.
 
@@ -115,6 +119,7 @@ lib/
 │   ├── constants/
 │   │   ├── app_colors.dart                    # Centralized color palette
 │   │   ├── app_icons.dart                     # Icons the API can reference by name
+│   │   ├── legal_links.dart                   # Privacy policy / account deletion pages, contact e-mail
 │   │   └── web_view_constants.dart            # Hosts the webviews may open
 │   │
 │   ├── environment/
@@ -136,11 +141,13 @@ lib/
 │   ├── utils/
 │   │   ├── money.dart                         # Cents ↔ "R$ 1.234,56", currency mask, amount limits
 │   │   ├── date_format.dart                   # "27/12/2026 às 14:05", "Hoje, 14:05"
+│   │   ├── external_link.dart                 # Opens a link in the browser (message if it can't)
 │   │   └── idempotency_key.dart               # UUID v4 for the Idempotency-Key header
 │   │
 │   └── widgets/
 │       ├── amount_field.dart                  # Amount input with the currency mask
 │       ├── custom_button.dart                 # Reusable button with loading state
+│       ├── demo_notice.dart                   # "App de demonstração..." / "Pix (simulado)" notice
 │       └── device_frame.dart                  # Phone frame on wide screens
 │
 ├── features/                                  # 📦 Modules organized by feature
@@ -157,12 +164,14 @@ lib/
 │   ├── auth/                                  # 🔐 Login, registration and session
 │   │   ├── presentation/
 │   │   │   ├── cubits/
-│   │   │   │   ├── auth_cubit.dart            # App-wide session (startup check, logout)
+│   │   │   │   ├── auth_cubit.dart            # App-wide session (startup check, logout, account deleted)
+│   │   │   │   ├── delete_account_cubit.dart  # Account deletion with the password
 │   │   │   │   ├── login_cubit.dart           # Login form submission
 │   │   │   │   └── register_cubit.dart        # Registration form submission + field errors
 │   │   │   │
 │   │   │   └── views/
 │   │   │       ├── auth_gate.dart             # Login or main navigation, by session
+│   │   │       ├── delete_account_view.dart   # DeleteAccountPage ("Excluir conta", from the drawer)
 │   │   │       ├── login_view.dart            # LoginPage
 │   │   │       ├── register_view.dart         # RegisterPage
 │   │   │       └── widgets/auth_layout.dart   # Branded layout, password field, validators
@@ -172,7 +181,7 @@ lib/
 │   │   │       └── auth_repository.dart
 │   │   └── data/
 │   │       ├── datasources/
-│   │       │   ├── auth_remote_data_source.dart # /auth/register, /login, /me, /logout
+│   │       │   ├── auth_remote_data_source.dart # /auth/register, /login, /me, /logout, DELETE /me
 │   │       │   └── auth_local_data_source.dart  # Session (token, expiresAt, user) on the device
 │   │       ├── models/                        # AuthUserModel, AuthSessionModel (fromJson/toJson)
 │   │       └── repositories/
@@ -205,7 +214,7 @@ lib/
 │   │   │   │   └── drawer_state.dart          # Drawer states
 │   │   │   │
 │   │   │   └── views/
-│   │   │       ├── app_drawer.dart            # Side menu (user header + items)
+│   │   │       ├── app_drawer.dart            # Side menu (user header, API items, fixed privacy/delete items)
 │   │   │       └── widgets/
 │   │   │           └── logout_dialog.dart     # "Sair da conta?" confirmation
 │   │   ├── domain/
@@ -455,6 +464,33 @@ The APKs land in `build/app/outputs/flutter-apk/app-prod-release.apk` and `app-d
 
 > ℹ️ Flavors are **Android only**. iOS, macOS, web, Windows and Linux have no flavors and are built without `--flavor` (the web CI build is unchanged). `default-flavor: prod` in `pubspec.yaml` is deliberately not used: Flutter applies it to iOS/macOS too, which then look for a `prod` Xcode scheme and fail.
 
+### Google Play release
+
+The Play Store build is the `prod` flavor as an Android App Bundle: application id `br.com.ronipaschoal.rppay`, label "RP Pay", `versionName`/`versionCode` from `version:` in `pubspec.yaml` (`1.0.0+1` → `1.0.0` / `1`; **every upload needs a bigger build number**, e.g. `1.0.1+2`), `minSdk` 24 and `targetSdk` 36 (Flutter 3.44's defaults; Google Play requires API 36 for new apps and updates since 31 August 2026). The only permission is `INTERNET`.
+
+`android/app/build.gradle.kts` signs release builds with the upload key from `android/key.properties` when the file exists, and falls back to the debug key otherwise (so local release builds and CI tests keep working, but **that AAB is rejected by the Play Store**). `key.properties`, `*.jks` and `*.keystore` are git-ignored: never commit them, and keep a backup of the keystore and passwords (losing the upload key requires a key reset in the Play Console).
+
+1. Generate the upload keystore once (outside the repository or in `android/`, which ignores it):
+
+   ```bash
+   keytool -genkeypair -v -keystore ~/rppay-upload-keystore.jks \
+     -storetype JKS -keyalg RSA -keysize 2048 -validity 10000 -alias upload
+   ```
+
+2. Create `android/key.properties` (`storeFile` is relative to `android/app`, or absolute):
+
+   ```properties
+   storeFile=/Users/<you>/rppay-upload-keystore.jks
+   storePassword=<keystore password>
+   keyAlias=upload
+   keyPassword=<key password>
+   ```
+
+3. Build locally: `flutter build appbundle --release --flavor prod` → `build/app/outputs/bundle/prodRelease/app-prod-release.aab` (check the signer with `keytool -printcert -jarfile <aab>`; it must not be `CN=Android Debug`).
+4. Or let CI build it: create the repository secrets `ANDROID_KEYSTORE_BASE64` (`base64 -i ~/rppay-upload-keystore.jks | pbcopy`), `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD`; the **Android AAB (prod)** job runs on every push to `main` (or manually) and attaches the AAB to the run.
+
+Enroll in **Play App Signing** when creating the app: Google keeps the app signing key and this keystore is only the upload key. The store listing drafts (short/full description, Data safety answers, the manual Play Console checklist and screenshots) are in [`docs/play-store/`](docs/play-store/).
+
 ### Platform settings
 
 * **Portrait only**: `main.dart` calls `lockPortrait()` (`lib/app/orientation.dart`, `SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp])`), and the native configuration declares portrait too: `android:screenOrientation="portrait"` in `android/app/src/main/AndroidManifest.xml`, and only `UIInterfaceOrientationPortrait` in `ios/Runner/Info.plist` (iPhone and iPad, with `UIRequiresFullScreen`). It has no effect on web.
@@ -503,14 +539,14 @@ flutter analyze
 flutter test
 ```
 
-There are 319 tests, in `test/`, mirroring the structure of `lib/` (e.g. `lib/features/account/presentation/cubits/account_cubit.dart` → `test/features/account/presentation/cubits/account_cubit_test.dart`):
+There are 354 tests, in `test/`, mirroring the structure of `lib/` (e.g. `lib/features/account/presentation/cubits/account_cubit.dart` → `test/features/account/presentation/cubits/account_cubit_test.dart`):
 
 * **Cubits** are tested with `bloc_test` against hand-written fake repositories that implement the feature's abstract repository.
 * **API repositories** (`navigation`, `drawer`, `auth`, `account`) and `ApiClient` are tested with `MockClient` (including the draft preview: `?preview=` query, no cache, `401` → expired preview) from `package:http/testing.dart`, passed through `ApiClient(client: ...)`.
 * **Models and entities** are tested directly (JSON parsing, `{user.*}` placeholders).
 * **Account and Pix**: `AccountCubit`, `DepositCubit` and `PixPaymentCubit` use `FakeAccountRepository` from `test/helpers/fake_account.dart` (including the reuse of the `Idempotency-Key` after a network failure); the deposit, Pix form, password confirmation, receipt and home screens are widget tests, and `home_view_test.dart` runs the full flows (deposit, Pix with a wrong and then the right password, receipt, refreshed balance and statement, `401` → login) against `FakeAccountApi`, an in-memory API behind a `MockClient`. `PixKeyValidator` and `Money` are tested with the same cases as the API.
-* **Auth**: cubits and the login/register screens use `FakeAuthRepository` from `test/helpers/fake_auth.dart`; `withAuth(...)` wraps a page with the `AuthRepository` and a logged-in `AuthCubit`, as `App` provides them.
-* **Widget tests** (`widget_test.dart`, `core/widgets/device_frame_test.dart`, `features/drawer/presentation/views/app_drawer_test.dart`, `features/navigation/presentation/views/`): `widget_test.dart` pumps `App(authRepository: FakeAuthRepository(...))` and checks the gate after `SplashPage` (stored session → `MainNavigationPage`; none, expired or rejected by `/auth/me` → `LoginPage`), login, registration and logout; the others cover the drawer rendering, every drawer action, the offline cache and the refresh on resume. Tests that build `MainNavigationPage` call `FakeWebViewPlatform.install()` (from `package:webview_page/testing.dart`), run inside `http.runWithClient(..., () => mockClient)` so the API calls hit a `MockClient`, and call `SharedPreferences.setMockInitialValues(...)` for the cache. External links use a fake `UrlLauncherPlatform`.
+* **Auth**: cubits and the login/register/delete account screens use `FakeAuthRepository` (`deleteError`, `deleteCalls`) from `test/helpers/fake_auth.dart`; `withAuth(...)` wraps a page with the `AuthRepository` and a logged-in `AuthCubit`, as `App` provides them.
+* **Widget tests** (`widget_test.dart`, `core/widgets/device_frame_test.dart`, `features/drawer/presentation/views/app_drawer_test.dart`, `features/navigation/presentation/views/`): `widget_test.dart` pumps `App(authRepository: FakeAuthRepository(...))` and checks the gate after `SplashPage` (stored session → `MainNavigationPage`; none, expired or rejected by `/auth/me` → `LoginPage`), login, registration, logout and account deletion from the drawer; the others cover the drawer rendering, every drawer action, the offline cache and the refresh on resume. Tests that build `MainNavigationPage` call `FakeWebViewPlatform.install()` (from `package:webview_page/testing.dart`), run inside `http.runWithClient(..., () => mockClient)` so the API calls hit a `MockClient`, and call `SharedPreferences.setMockInitialValues(...)` for the cache. External links use `FakeUrlLauncher` (`test/helpers/fake_url_launcher.dart`), a fake `UrlLauncherPlatform`.
 * **Items source ribbon (dev build)**: `test/helpers/fake_items_source.dart` has `FakeItemsSourceRepository`; `features/items_source/` tests the repository against a `MockClient` (source persistence, admin login errors, preview token reuse/renewal, rejected admin), the DEV/PROD/DRAFT repositories (production API, separate cache, renewal on `401`), both cubits, and the ribbon in `App(devTools: true, ...)` (hidden with `devTools: false`, label per source, switching reloads menus and drawer, login form errors, login asked again when the admin token is rejected). `core/environment/build_environment_test.dart` covers the dev build rule.
 * **Platform settings**: `app/orientation_test.dart` checks `lockPortrait()` and that the Android manifest and the iOS `Info.plist` only declare portrait; `core/constants/web_view_constants_test.dart` and `main_navigation_view_test.dart` check the fixed Android text zoom in the bottom bar and drawer webviews.
 
@@ -526,7 +562,8 @@ Branch flow: **feature → `dev` → `main`**. Feature branches open pull reques
 The `.github/workflows/main.yaml` workflow runs on push and pull request to `main` and `dev`, and can also be run manually:
 
 1. **Test and Build** (every run): with Flutter 3.44.0, runs `flutter pub get`, `flutter test` and `flutter build web --release`.
-2. **Deploy** (only on push or manual run on `main` or `dev`): uses the branch's GitHub environment (`main` → `production`, `dev` → `development`), builds again with `--dart-define=API_BASE_URL` from the environment, adjusts `build/web/.htaccess` for the environment (see below) and uploads `build/web` via FTP. Two deploys to the same environment never run at the same time.
+2. **Deploy** (only on push or manual run on `main` or `dev`): uses the branch's GitHub environment (`main` → `production`, `dev` → `development`), builds again with `--dart-define=API_BASE_URL` from the environment, adjusts `build/web/.htaccess` for the environment (see below) and uploads `build/web` via FTP. Two deploys to the same environment never run at the same time. The static `privacy.html` and `delete-account.html` pages in `web/` go along with it.
+3. **Android AAB (prod)** (push on `main` and manual runs, after the tests): writes `android/upload-keystore.jks` and `android/key.properties` from the `ANDROID_*` secrets, runs `flutter build appbundle --release --flavor prod`, fails if the AAB came out debug-signed, and uploads `app-prod-release.aab` as the `rppay-prod-release-aab` workflow artifact (30 days). Without the four secrets the job only logs a warning and skips the build (it doesn't fail). See [Google Play release](#google-play-release).
 
 ### `web/.htaccess`
 
@@ -538,6 +575,8 @@ The `.github/workflows/main.yaml` workflow runs on push and pull request to `mai
 * sends `Cache-Control: no-cache` for the HTML (`/` and `index.html`, and any other `text/html` response) and for `flutter_bootstrap.js`, `flutter_service_worker.js`, `version.json` and `manifest.json`, so the browser always revalidates them (a 304 when unchanged) and never reuses a stale `index.html` with old headers (such as an old `frame-ancestors`); the other assets keep the default caching;
 * disables directory listing and blocks downloading the FTP deploy state file.
 
+There is no rewrite to `index.html` (the app has no URL routes), so `/privacy.html` and `/delete-account.html` are served as the static files they are, with the same headers (they are `text/html`, so they also get `no-cache`).
+
 The file in the repository is the **production** version. Before the upload, the deploy job sets `frame-ancestors` to `'self'`, the production and dev admin origins and the origin of the environment's `ADMIN_URL` (without duplicates; with the expected values, the same line in both environments), and fails if the production text is not found (so a change to the file without updating the workflow is caught). On `development` it also adds `X-Robots-Tag: noindex, nofollow`.
 
 ### GitHub Actions secrets and variables
@@ -548,6 +587,8 @@ The file in the repository is the **production** version. Before the upload, the
 | `FTP_USERNAME`, `FTP_PASSWORD` | secret | repository (production) and `development` environment | FTP account of each site's folder |
 | `API_BASE_URL` | variable | `development` environment (optional in `production`) | API address |
 | `ADMIN_URL` | variable | `development` environment (optional in `production`) | Admin address, allowed in `frame-ancestors` (besides the production and dev admins, always allowed) |
+| `ANDROID_KEYSTORE_BASE64` | secret | repository | Upload keystore (`.jks`) in base64, for the signed AAB |
+| `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` | secret | repository | Keystore password, key alias and key password |
 
 Secrets and variables set in the environment override the repository ones. Without the variables, the production addresses are used; a `development` deploy without them fails, so it never points at the production API.
 
@@ -604,6 +645,7 @@ Login is required to use the app. Accounts belong to `rppay_api` (separate from 
 | `POST /auth/login` | `email`, `password` | `200` session | `401` wrong credentials, `422`, `429` |
 | `GET /auth/me` | – (`Authorization: Bearer <token>`) | `200 {"user": {...}}` | `401` invalid/expired token |
 | `POST /auth/logout` | – (`Authorization: Bearer <token>`) | `204` | – |
+| `DELETE /auth/me` | `password` (`Authorization: Bearer <token>`) | `204` | `403` wrong password, `422`, `429` too many wrong passwords (shared with the Pix), `401` |
 
 A session is `{"token": "<64 hex>", "expiresAt": "...", "user": {"id", "name", "email"}}`; the token lasts 30 days and is not refreshed.
 
@@ -611,6 +653,8 @@ A session is `{"token": "<64 hex>", "expiresAt": "...", "user": {"id", "name", "
 * **Session storage**: token, expiry and user are kept by `SecureStorage` (`lib/core/storage/secure_storage.dart`): `flutter_secure_storage` on Android/iOS, `shared_preferences` on web (the browser has no real secure storage).
 * **Startup** (`AuthCubit.checkSession`, right after the splash): no stored session → login. A stored session within its expiry → straight into the app with the stored user, then `GET /auth/me` in the background: `401` clears the session and goes to login with "Sessão expirada. Entre novamente."; no connection keeps the user in (offline-friendly, like the menus cache). An expired session goes to login with the same message.
 * **Logout** (drawer `logout` action, after confirmation): `POST /auth/logout` (failures ignored), clears the session and shows the login with "Você saiu da conta".
+* **Account deletion** (required by Google Play): the drawer always ends with two items of the app itself, not from the API, "Política de privacidade" (opens `LegalLinks.privacyPolicy` in the browser) and "Excluir conta", followed by the demo notice. "Excluir conta" opens `DeleteAccountPage`: it explains what is deleted (name, e-mail, password, balance, statement, sessions on every device; it can't be undone), asks for the password, asks "Excluir conta definitivamente?" and calls `AuthRepository.deleteAccount` → `DELETE /auth/me`. On `204` the session is cleared and `AuthCubit.accountDeleted()` shows the login with "Sua conta foi excluída". A wrong password shows "Senha incorreta" under the field (`AuthFailureType.wrongPassword`, `403`); 5 wrong passwords (deletion or Pix) block both for 15 minutes; `401` goes to the login as an expired session. The [`delete-account.html`](https://rppay.ronipaschoal.com.br/delete-account.html) page explains the same steps and offers deletion by e-mail.
+* **Legal pages and demo notice**: `web/privacy.html` and `web/delete-account.html` are static pages (Portuguese, app colors, no JavaScript) deployed with the web build at `/privacy.html` and `/delete-account.html`; the login/registration layout shows `DemoNotice` and a "Política de privacidade" link under the form.
 * `AuthGate` (shown after the splash) swaps between `LoginPage` and `MainNavigationPage`, closing anything pushed on top (registration, webviews, drawer pages) whenever the user logs in or out.
 
 To try it against a local [`rppay_api`](https://github.com/ronipaschoal/rppay_api) (with the auth migration applied):

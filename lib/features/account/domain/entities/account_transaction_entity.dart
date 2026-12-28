@@ -35,7 +35,7 @@ class AccountTransactionEntity extends Equatable {
 
   String get title => switch (type) {
     AccountTransactionType.deposit => 'Depósito',
-    AccountTransactionType.pixOut => 'Pix enviado',
+    AccountTransactionType.pixOut => 'Pix (simulado) enviado',
   };
 
   /// Chave do Pix pronta para mostrar (`null` nos depósitos).

@@ -18,7 +18,7 @@ void main() {
     await pump(tester, ReceiptPage(transaction: testPix(id: 42)));
 
     expect(find.text('Comprovante'), findsOneWidget);
-    expect(find.text('Pix enviado'), findsOneWidget);
+    expect(find.text('Pix (simulado) enviado'), findsOneWidget);
     expect(find.text(r'R$ 123,45'), findsOneWidget);
     expect(find.text('529.982.247-25'), findsOneWidget);
     expect(find.text('CPF'), findsOneWidget);

@@ -109,7 +109,8 @@ void main() {
       // logado no cabeçalho.
       await tester.tap(find.text('Menu'));
       await _settle(tester);
-      expect(find.byType(Divider), findsOneWidget);
+      // A da API e a que separa os itens fixos do app.
+      expect(find.byType(Divider), findsNWidgets(2));
       expect(find.text('Roni Paschoal'), findsOneWidget);
 
       // Item com ação snackbar mostra a mensagem.
@@ -248,6 +249,45 @@ void main() {
       expect(find.byType(LoginPage), findsOneWidget);
       expect(find.byType(NavigationBar), findsNothing);
       expect(find.text('Você saiu da conta'), findsOneWidget);
+    }, () => _api);
+  });
+
+  testWidgets('excluir a conta pelo drawer volta ao login com o aviso', (
+    tester,
+  ) async {
+    final repository = FakeAuthRepository(stored: testSession());
+    await http.runWithClient(() async {
+      await tester.pumpWidget(App(authRepository: repository));
+      await _pastSplash(tester);
+
+      await tester.tap(find.text('Menu'));
+      await _settle(tester);
+      await tester.scrollUntilVisible(
+        find.text('Excluir conta'),
+        100,
+        scrollable: find
+            .descendant(
+              of: find.byType(Drawer),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await tester.tap(find.text('Excluir conta'));
+      await _settle(tester);
+      expect(find.text('Excluir sua conta do RP Pay'), findsOneWidget);
+
+      await tester.enterText(find.byType(TextFormField), 'senha-do-app-1');
+      await tester.ensureVisible(find.text('Excluir minha conta'));
+      await tester.tap(find.text('Excluir minha conta'));
+      await _settle(tester);
+      await tester.tap(find.text('Excluir'));
+      await _settle(tester);
+
+      expect(repository.deleteCalls, ['senha-do-app-1']);
+      expect(repository.stored, isNull);
+      expect(find.byType(LoginPage), findsOneWidget);
+      expect(find.byType(NavigationBar), findsNothing);
+      expect(find.text('Sua conta foi excluída'), findsOneWidget);
     }, () => _api);
   });
 }

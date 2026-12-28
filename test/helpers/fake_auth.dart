@@ -32,6 +32,8 @@ class FakeAuthRepository implements AuthRepository {
   Object? loginError;
   Object? registerError;
   Object? meError;
+  Object? deleteError;
+  final deleteCalls = <String>[];
   AuthUserEntity? meUser;
   Completer<void>? pending;
 
@@ -82,6 +84,18 @@ class FakeAuthRepository implements AuthRepository {
   @override
   Future<void> logout() async {
     logoutCalls++;
+    stored = null;
+  }
+
+  @override
+  Future<void> deleteAccount({required String password}) async {
+    deleteCalls.add(password);
+    await pending?.future;
+    if (deleteError case final AuthFailure error) {
+      if (error.type == AuthFailureType.unauthorized) stored = null;
+      throw error;
+    }
+    if (deleteError case final error?) throw error;
     stored = null;
   }
 
