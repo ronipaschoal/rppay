@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:rppay/core/widgets/demo_notice.dart';
 import 'package:rppay/core/constants/app_colors.dart';
 import 'package:rppay/features/drawer/domain/entities/drawer_item_entity.dart';
 import 'package:rppay/features/drawer/domain/repositories/drawer_repository.dart';
@@ -52,8 +53,10 @@ void main() {
   /// Monta um Scaffold com o [AppDrawer] e o abre.
   Future<void> pumpDrawer(
     WidgetTester tester,
-    _FakeDrawerRepository repository,
-  ) async {
+    _FakeDrawerRepository repository, {
+    VoidCallback? onPrivacyPolicy,
+    VoidCallback? onDeleteAccount,
+  }) async {
     selected = [];
     final scaffoldKey = GlobalKey<ScaffoldState>();
     await tester.pumpWidget(
@@ -66,6 +69,8 @@ void main() {
               userName: 'Maria da Silva',
               accountDescription: 'Ag: 0001 | Conta: 123456-7',
               onItemSelected: selected.add,
+              onPrivacyPolicy: onPrivacyPolicy,
+              onDeleteAccount: onDeleteAccount,
             ),
           ),
         ),
@@ -97,17 +102,53 @@ void main() {
       // A seção é só um título, não um item clicável.
       expect(find.text('Conta'), findsOneWidget);
       expect(find.widgetWithText(ListTile, 'Conta'), findsNothing);
-      expect(find.byType(Divider), findsOneWidget);
+      // A da API e a que separa os itens fixos do app.
+      expect(find.byType(Divider), findsNWidgets(2));
       expect(find.byType(ListTile), findsNWidgets(2));
 
       final pixY = tester.getTopLeft(find.text('Área Pix')).dy;
-      final dividerY = tester.getTopLeft(find.byType(Divider)).dy;
+      final dividerY = tester.getTopLeft(find.byType(Divider).first).dy;
       final sectionY = tester.getTopLeft(find.text('Conta')).dy;
       final logoutY = tester.getTopLeft(find.text('Sair da conta')).dy;
       expect(
         pixY < dividerY && dividerY < sectionY && sectionY < logoutY,
         true,
       );
+    });
+
+    testWidgets('itens fixos do app vêm depois dos da API e fecham o drawer', (
+      tester,
+    ) async {
+      final taps = <String>[];
+      await pumpDrawer(
+        tester,
+        _FakeDrawerRepository(items: [_pix]),
+        onPrivacyPolicy: () => taps.add('privacy'),
+        onDeleteAccount: () => taps.add('delete'),
+      );
+
+      final pixY = tester.getTopLeft(find.text('Área Pix')).dy;
+      final privacyY = tester
+          .getTopLeft(find.text(AppDrawer.privacyPolicyLabel))
+          .dy;
+      final deleteY = tester
+          .getTopLeft(find.text(AppDrawer.deleteAccountLabel))
+          .dy;
+      expect(pixY < privacyY && privacyY < deleteY, true);
+      expect(find.text(DemoNotice.defaultMessage), findsOneWidget);
+
+      await tester.tap(find.text(AppDrawer.privacyPolicyLabel));
+      await tester.pumpAndSettle();
+      expect(taps, ['privacy']);
+      expect(find.byType(Drawer), findsNothing);
+      expect(selected, isEmpty);
+    });
+
+    testWidgets('sem callbacks, os itens fixos não aparecem', (tester) async {
+      await pumpDrawer(tester, _FakeDrawerRepository(items: [_pix]));
+
+      expect(find.text(AppDrawer.privacyPolicyLabel), findsNothing);
+      expect(find.text(AppDrawer.deleteAccountLabel), findsNothing);
     });
 
     testWidgets('aplica a cor do item ao ícone e ao texto', (tester) async {

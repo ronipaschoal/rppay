@@ -47,6 +47,15 @@ class AuthRemoteDataSource {
     });
   }
 
+  /// `DELETE /auth/me`: exclui a conta e todos os dados dela na API (204).
+  /// Senha errada → [AuthFailureType.wrongPassword]; bloqueio → 429.
+  Future<void> deleteAccount(String token, {required String password}) async {
+    final response = await _call(
+      () => _api.delete('/auth/me', token: token, body: {'password': password}),
+    );
+    if (response.statusCode != 204) throw _failure(response);
+  }
+
   /// A API sempre responde 204; falhas de rede sobem como [AuthFailure].
   Future<void> logout(String token) =>
       _call(() => _api.post('/auth/logout', token: token));
@@ -82,6 +91,7 @@ class AuthRemoteDataSource {
   static AuthFailure _failure(ApiResponse response) {
     final type = switch (response.statusCode) {
       401 => AuthFailureType.unauthorized,
+      403 => AuthFailureType.wrongPassword,
       409 => AuthFailureType.emailTaken,
       422 => AuthFailureType.invalidInput,
       429 => AuthFailureType.tooManyRequests,

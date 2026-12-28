@@ -5,13 +5,16 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_page/webview_page.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_icons.dart';
+import '../../../../core/constants/legal_links.dart';
 import '../../../../core/constants/web_view_constants.dart';
+import '../../../../core/utils/external_link.dart';
 import '../../../../core/widgets/custom_button.dart';
 import '../../../account/data/repositories/account_repository_impl.dart';
 import '../../../account/presentation/cubits/account_cubit.dart';
 import '../../../auth/domain/entities/auth_user_entity.dart';
 import '../../../auth/domain/repositories/auth_repository.dart';
 import '../../../auth/presentation/cubits/auth_cubit.dart';
+import '../../../auth/presentation/views/delete_account_view.dart';
 import '../../../drawer/data/repositories/drawer_repository_impl.dart';
 import '../../../drawer/domain/entities/drawer_item_entity.dart';
 import '../../../drawer/presentation/cubits/drawer_cubit.dart';
@@ -147,6 +150,9 @@ class _MainNavigationViewState extends State<MainNavigationView> {
         accountDescription:
             'Ag: ${state.user.agency} | Conta: ${state.user.account}',
         onItemSelected: (item) => _onDrawerItem(item, state.user),
+        onPrivacyPolicy: () =>
+            openExternalLink(context, LegalLinks.privacyPolicy),
+        onDeleteAccount: () => DeleteAccountPage.open(context),
       ),
       body: Stack(
         children: [

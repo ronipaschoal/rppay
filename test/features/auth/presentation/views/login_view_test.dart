@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:rppay/core/constants/legal_links.dart';
+import 'package:rppay/core/widgets/demo_notice.dart';
 import 'package:rppay/features/auth/domain/entities/auth_failure.dart';
 import 'package:rppay/features/auth/presentation/cubits/auth_cubit.dart';
 import 'package:rppay/features/auth/presentation/cubits/auth_state.dart';
@@ -9,6 +11,7 @@ import 'package:rppay/features/auth/presentation/views/login_view.dart';
 import 'package:rppay/features/auth/presentation/views/register_view.dart';
 
 import '../../../../helpers/fake_auth.dart';
+import '../../../../helpers/fake_url_launcher.dart';
 
 void main() {
   late FakeAuthRepository repository;
@@ -39,6 +42,20 @@ void main() {
   }
 
   group('LoginPage', () {
+    testWidgets('mostra o aviso de demonstração e abre a política', (
+      tester,
+    ) async {
+      final launcher = FakeUrlLauncher.install();
+      await pumpLogin(tester);
+
+      expect(find.text(DemoNotice.defaultMessage), findsOneWidget);
+      await tester.ensureVisible(find.text('Política de privacidade'));
+      await tester.tap(find.text('Política de privacidade'));
+      await tester.pump();
+
+      expect(launcher.launched, [LegalLinks.privacyPolicy.toString()]);
+    });
+
     testWidgets('valida os campos antes de chamar a API', (tester) async {
       await pumpLogin(tester);
 

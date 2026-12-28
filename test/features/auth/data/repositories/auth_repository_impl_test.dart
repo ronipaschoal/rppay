@@ -303,6 +303,104 @@ void main() {
     });
   });
 
+  group('deleteAccount', () {
+    /// Já logado; depois do login, a API responde [handler].
+    Future<AuthRepositoryImpl> loggedIn(
+      Future<http.Response> Function(http.Request) handler,
+    ) async {
+      final repo = repository(
+        (request) async => request.url.path == '/auth/login'
+            ? _json(200, _session)
+            : handler(request),
+      );
+      await repo.login(email: 'maria@example.com', password: 'x');
+      return repo;
+    }
+
+    test(
+      '204 manda DELETE /auth/me com token e senha e apaga a sessão',
+      () async {
+        final repo = await loggedIn((_) async => http.Response('', 204));
+
+        await repo.deleteAccount(password: 'senha-do-app-1');
+
+        final request = requests.last;
+        expect(request.method, 'DELETE');
+        expect(request.url.path, '/auth/me');
+        expect(request.headers['Authorization'], 'Bearer $_token');
+        expect(jsonDecode(request.body), {'password': 'senha-do-app-1'});
+        expect(await repo.getStoredSession(), isNull);
+      },
+    );
+
+    test('403 vira wrongPassword e mantém a sessão', () async {
+      final repo = await loggedIn(
+        (_) async => _json(403, {
+          'error': 'Senha incorreta',
+          'fields': {'password': 'Senha incorreta'},
+        }),
+      );
+
+      await expectLater(
+        repo.deleteAccount(password: 'errada'),
+        _failure(AuthFailureType.wrongPassword, 'Senha incorreta', {
+          'password': 'Senha incorreta',
+        }),
+      );
+      expect(await repo.getStoredSession(), isNotNull);
+    });
+
+    test('429 vira tooManyRequests e mantém a sessão', () async {
+      final repo = await loggedIn(
+        (_) async => _json(429, {'error': 'Muitas tentativas de senha.'}),
+      );
+
+      await expectLater(
+        repo.deleteAccount(password: 'x'),
+        _failure(
+          AuthFailureType.tooManyRequests,
+          'Muitas tentativas de senha.',
+        ),
+      );
+      expect(await repo.getStoredSession(), isNotNull);
+    });
+
+    test('401 apaga a sessão salva', () async {
+      final repo = await loggedIn(
+        (_) async => _json(401, {'error': 'Sessão expirada. Entre novamente.'}),
+      );
+
+      await expectLater(
+        repo.deleteAccount(password: 'x'),
+        _failure(
+          AuthFailureType.unauthorized,
+          'Sessão expirada. Entre novamente.',
+        ),
+      );
+      expect(await repo.getStoredSession(), isNull);
+    });
+
+    test('sem internet vira network e mantém a sessão', () async {
+      final repo = await loggedIn((_) async => throw http.ClientException('x'));
+
+      await expectLater(
+        repo.deleteAccount(password: 'x'),
+        _failure(AuthFailureType.network, 'Sem conexão com o servidor'),
+      );
+      expect(await repo.getStoredSession(), isNotNull);
+    });
+
+    test('sem sessão salva nem chama a API', () async {
+      final repo = repository((_) async => http.Response('', 204));
+
+      await expectLater(
+        repo.deleteAccount(password: 'x'),
+        _failure(AuthFailureType.unauthorized, 'Não autenticado'),
+      );
+      expect(requests, isEmpty);
+    });
+  });
+
   test('sessão salva corrompida é ignorada', () async {
     SharedPreferences.setMockInitialValues({'secure:auth.session': '{'});
     final repo = repository((_) async => _json(200, {}));

@@ -154,8 +154,39 @@ void main() {
       await _wait(tester);
       expect(itemsSource.logoutCalls, 1);
       expect(find.text('Sair do admin de produção'), findsNothing);
+      // Fora do rascunho, a origem continua a mesma.
+      expect(_banner('PROD'), findsOneWidget);
+      expect(itemsSource.source, ItemsSource.prod);
     }, () => _api);
   });
+
+  testWidgets(
+    'sair do admin com o rascunho em uso passa para a produção publicada',
+    (tester) async {
+      final itemsSource = FakeItemsSourceRepository(
+        source: ItemsSource.draft,
+        adminSession: true,
+      );
+      await http.runWithClient(() async {
+        await _pumpApp(tester, devTools: true, itemsSource: itemsSource);
+        expect(_banner('DRAFT'), findsOneWidget);
+        expect(find.text('Rascunho preview-1'), findsOneWidget);
+
+        await _tapRibbon(tester);
+        await tester.tap(find.text('Sair do admin de produção'));
+        await _wait(tester);
+        expect(itemsSource.logoutCalls, 1);
+        expect(itemsSource.adminSession, isFalse);
+        expect(itemsSource.source, ItemsSource.prod);
+        expect(_banner('PROD'), findsOneWidget);
+        // Menus e drawer recarregados da produção publicada.
+        expect(find.text('Publicado'), findsOneWidget);
+        expect(find.text('Rascunho preview-1'), findsNothing);
+        final prefs = await SharedPreferences.getInstance();
+        expect(prefs.getString('cache:prod:menus'), contains('Publicado'));
+      }, () => _api);
+    },
+  );
 
   testWidgets('rascunho sem sessão pede o login e mostra os erros', (
     tester,

@@ -71,5 +71,21 @@ class AuthRepositoryImpl implements AuthRepository {
   }
 
   @override
+  Future<void> deleteAccount({required String password}) async {
+    final session = await _local.read();
+    if (session == null) {
+      throw const AuthFailure(AuthFailureType.unauthorized, 'Não autenticado');
+    }
+    try {
+      await _remote.deleteAccount(session.token, password: password);
+    } on AuthFailure catch (e) {
+      if (e.type == AuthFailureType.unauthorized) await _local.clear();
+      rethrow;
+    }
+    // A conta não existe mais: nenhuma sessão dela vale.
+    await _local.clear();
+  }
+
+  @override
   Future<void> clearSession() => _local.clear();
 }

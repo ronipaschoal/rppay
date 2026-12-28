@@ -52,7 +52,7 @@ void main() {
     });
   });
 
-  group('ApiClient.post/get', () {
+  group('ApiClient.post/get/delete', () {
     test('post envia JSON com o token e devolve status e corpo', () async {
       late http.Request sent;
       final api = _api((request) async {
@@ -109,6 +109,30 @@ void main() {
       expect(sent.headers.containsKey('Authorization'), isFalse);
       expect(response.body, {'user': <String, dynamic>{}});
     });
+
+    test(
+      'delete envia o corpo JSON com o token; 204 vira mapa vazio',
+      () async {
+        late http.Request sent;
+        final api = _api((request) async {
+          sent = request;
+          return http.Response('', 204);
+        });
+
+        final response = await api.delete(
+          '/auth/me',
+          token: 'abc',
+          body: {'password': 'segredo'},
+        );
+
+        expect(sent.method, 'DELETE');
+        expect(sent.url.toString(), 'https://api.test/auth/me');
+        expect(sent.headers['Authorization'], 'Bearer abc');
+        expect(jsonDecode(sent.body), {'password': 'segredo'});
+        expect(response.statusCode, 204);
+        expect(response.body, isEmpty);
+      },
+    );
 
     test('status de erro não lança: devolve o corpo do erro', () async {
       final api = _api((_) async => http.Response('{"error": "x"}', 401));

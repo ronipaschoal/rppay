@@ -92,6 +92,13 @@ class ApiClient {
   Future<ApiResponse> get(String path, {String? token}) =>
       _send('GET', path, token: token);
 
+  /// DELETE com corpo JSON opcional, com o mesmo tratamento de [post].
+  Future<ApiResponse> delete(
+    String path, {
+    Map<String, dynamic>? body,
+    String? token,
+  }) => _send('DELETE', path, body: body, token: token);
+
   Future<ApiResponse> _send(
     String method,
     String path, {

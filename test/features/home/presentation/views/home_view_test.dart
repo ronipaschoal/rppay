@@ -96,6 +96,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Depósito realizado'), findsOneWidget);
+      await tester.ensureVisible(find.text('Concluir'));
       await tester.tap(find.text('Concluir'));
       await tester.pumpAndSettle();
     }, () => api.client);
@@ -112,7 +113,7 @@ void main() {
     await http.runWithClient(() async {
       await pumpHome(tester);
 
-      await tester.tap(find.text('Pix'));
+      await tester.tap(find.text('Pix (simulado)'));
       await tester.pumpAndSettle();
       expect(find.text(r'Saldo disponível: R$ 1.000,00'), findsOneWidget);
       await tester.enterText(
@@ -144,9 +145,10 @@ void main() {
       await tester.tap(find.widgetWithText(ElevatedButton, 'Confirmar Pix'));
       await tester.pumpAndSettle();
       expect(find.byType(ReceiptPage), findsOneWidget);
-      expect(find.text('Pix enviado'), findsOneWidget);
+      expect(find.text('Pix (simulado) enviado'), findsOneWidget);
       expect(find.text('529.982.247-25'), findsOneWidget);
       expect(find.text(r'R$ 876,55'), findsOneWidget);
+      await tester.ensureVisible(find.text('Concluir'));
       await tester.tap(find.text('Concluir'));
       await tester.pumpAndSettle();
     }, () => api.client);
@@ -161,7 +163,7 @@ void main() {
     );
     expect(balance(r'R$ 876,55'), findsOneWidget);
     await scrollTo(tester, find.text(r'- R$ 123,45'));
-    expect(find.text('Pix enviado'), findsOneWidget);
+    expect(find.text('Pix (simulado) enviado'), findsOneWidget);
   });
 
   testWidgets('tocar num item do extrato abre o comprovante', (tester) async {
@@ -179,6 +181,9 @@ void main() {
     await http.runWithClient(() async {
       await pumpHome(tester);
       await scrollTo(tester, find.textContaining('Cinema'));
+      // Inteiro na tela (o scroll para assim que o item aparece).
+      await tester.ensureVisible(find.textContaining('Cinema'));
+      await tester.pumpAndSettle();
       await tester.tap(find.textContaining('Cinema'));
       await tester.pumpAndSettle();
     }, () => api.client);

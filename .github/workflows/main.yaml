@@ -119,3 +119,85 @@ jobs:
           username: ${{ secrets.FTP_USERNAME }}
           password: ${{ secrets.FTP_PASSWORD }}
           server-dir: ./
+
+  android-release:
+    name: 🤖 Android AAB (prod)
+    needs: [build]
+    # AAB assinado para o Google Play: em push na main e manualmente.
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref_name == 'main')
+    runs-on: ubuntu-latest
+    env:
+      # Os secrets não podem ir direto num `if`; aqui só se eles existem.
+      HAS_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' && secrets.ANDROID_KEYSTORE_PASSWORD != '' && secrets.ANDROID_KEY_ALIAS != '' && secrets.ANDROID_KEY_PASSWORD != '' }}
+    steps:
+      - name: Check signing secrets
+        if: env.HAS_KEYSTORE != 'true'
+        # Sem a chave de upload, não há o que publicar: avisa e pula (o job
+        # não falha). Ver "Google Play release" no README.
+        run: echo "::warning::Secrets ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS e ANDROID_KEY_PASSWORD ausentes; AAB assinado não gerado."
+
+      - uses: actions/checkout@v4
+        if: env.HAS_KEYSTORE == 'true'
+
+      - uses: actions/setup-java@v4
+        if: env.HAS_KEYSTORE == 'true'
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: subosito/flutter-action@v2
+        if: env.HAS_KEYSTORE == 'true'
+        with:
+          flutter-version: "3.44.0"
+          channel: "stable"
+          cache: true
+
+      - name: Write keystore and key.properties
+        if: env.HAS_KEYSTORE == 'true'
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/upload-keystore.jks
+          {
+            echo "storeFile=../upload-keystore.jks"
+            echo "storePassword=$ANDROID_KEYSTORE_PASSWORD"
+            echo "keyAlias=$ANDROID_KEY_ALIAS"
+            echo "keyPassword=$ANDROID_KEY_PASSWORD"
+          } > android/key.properties
+
+      - name: Get dependencies
+        if: env.HAS_KEYSTORE == 'true'
+        run: flutter pub get
+
+      - name: Build signed AAB
+        if: env.HAS_KEYSTORE == 'true'
+        # versionCode = número do build do pubspec (version: x.y.z+N).
+        run: flutter build appbundle --release --flavor prod
+
+      - name: Check signature
+        if: env.HAS_KEYSTORE == 'true'
+        run: |
+          set -euo pipefail
+          aab=build/app/outputs/bundle/prodRelease/app-prod-release.aab
+          # Assinado com a chave de debug, o Google Play recusaria o upload.
+          if keytool -printcert -jarfile "$aab" | grep -q 'CN=Android Debug'; then
+            echo "::error::O AAB saiu assinado com a chave de debug."
+            exit 1
+          fi
+          keytool -printcert -jarfile "$aab" | grep -E 'Owner|SHA256' || true
+
+      - uses: actions/upload-artifact@v4
+        if: env.HAS_KEYSTORE == 'true'
+        with:
+          name: rppay-prod-release-aab
+          path: build/app/outputs/bundle/prodRelease/app-prod-release.aab
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Remove signing files
+        if: always() && env.HAS_KEYSTORE == 'true'
+        run: rm -f android/upload-keystore.jks android/key.properties

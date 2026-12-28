@@ -4,31 +4,20 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:plugin_platform_interface/plugin_platform_interface.dart';
+import 'package:rppay/core/constants/legal_links.dart';
+import 'package:rppay/core/widgets/demo_notice.dart';
 import 'package:rppay/features/auth/presentation/cubits/auth_cubit.dart';
 import 'package:rppay/features/auth/presentation/cubits/auth_state.dart';
+import 'package:rppay/features/auth/presentation/views/delete_account_view.dart';
+import 'package:rppay/features/drawer/presentation/views/app_drawer.dart';
 import 'package:rppay/features/navigation/presentation/views/main_navigation_view.dart';
 import 'package:rppay/features/pix/presentation/views/pix_view.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
 import 'package:webview_page/testing.dart';
 import 'package:webview_page/webview_page.dart';
 
 import '../../../../helpers/fake_auth.dart';
-
-/// Registra as urls abertas fora do app, sem abrir nada de verdade.
-class _FakeUrlLauncher extends Fake
-    with MockPlatformInterfaceMixin
-    implements UrlLauncherPlatform {
-  final launched = <String>[];
-  bool opens = true;
-
-  @override
-  Future<bool> launchUrl(String url, LaunchOptions options) async {
-    launched.add(url);
-    return opens;
-  }
-}
+import '../../../../helpers/fake_url_launcher.dart';
 
 /// Barra sem a página "pix", para testar a ação `tab` fora da barra.
 const _menus = [
@@ -103,7 +92,7 @@ Future<void> _settle(WidgetTester tester) async {
 }
 
 void main() {
-  late _FakeUrlLauncher launcher;
+  late FakeUrlLauncher launcher;
   late int menuRequests;
 
   final api = MockClient((request) async {
@@ -121,8 +110,7 @@ void main() {
   setUp(() {
     FakeWebViewPlatform.install();
     SharedPreferences.setMockInitialValues({});
-    launcher = _FakeUrlLauncher();
-    UrlLauncherPlatform.instance = launcher;
+    launcher = FakeUrlLauncher.install();
     menuRequests = 0;
   });
 
@@ -276,6 +264,68 @@ void main() {
           cubit.state,
           const AuthUnauthenticatedState(message: 'Você saiu da conta'),
         );
+      });
+    });
+  });
+
+  group('itens fixos do drawer', () {
+    Future<void> tapFixedItem(WidgetTester tester, String label) async {
+      await tester.tap(find.text('Menu'));
+      await _settle(tester);
+      await tester.scrollUntilVisible(
+        find.text(label),
+        100,
+        scrollable: find
+            .descendant(
+              of: find.byType(Drawer),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      // Inteiro na tela (o scroll para assim que o item aparece).
+      await tester.ensureVisible(find.text(label));
+      await _settle(tester);
+      await tester.tap(find.text(label));
+      await _settle(tester);
+    }
+
+    testWidgets('Política de privacidade abre a página no navegador', (
+      tester,
+    ) async {
+      await withApp(tester, () async {
+        await tapFixedItem(tester, AppDrawer.privacyPolicyLabel);
+
+        expect(launcher.launched, [LegalLinks.privacyPolicy.toString()]);
+        expect(find.byType(Drawer), findsNothing);
+      });
+    });
+
+    testWidgets('Excluir conta abre a tela de exclusão', (tester) async {
+      await withApp(tester, () async {
+        await tapFixedItem(tester, AppDrawer.deleteAccountLabel);
+
+        expect(find.byType(DeleteAccountPage), findsOneWidget);
+        expect(find.byType(BackButton), findsOneWidget);
+      });
+    });
+
+    testWidgets('o drawer mostra o aviso de app de demonstração', (
+      tester,
+    ) async {
+      await withApp(tester, () async {
+        await tester.tap(find.text('Menu'));
+        await _settle(tester);
+        await tester.scrollUntilVisible(
+          find.text(DemoNotice.defaultMessage),
+          100,
+          scrollable: find
+              .descendant(
+                of: find.byType(Drawer),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        );
+        expect(find.text(DemoNotice.defaultMessage), findsOneWidget);
       });
     });
   });

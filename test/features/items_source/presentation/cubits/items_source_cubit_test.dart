@@ -134,7 +134,7 @@ void main() {
     );
 
     blocTest<ItemsSourceCubit, ItemsSourceState>(
-      'logoutAdmin no rascunho sai e volta para dev',
+      'logoutAdmin no rascunho sai e passa para a produção publicada',
       setUp: () => repository
         ..source = ItemsSource.draft
         ..adminSession = true,
@@ -145,12 +145,31 @@ void main() {
       },
       expect: () => [
         loaded(ItemsSource.draft, admin: true),
-        loaded(ItemsSource.dev),
+        loaded(ItemsSource.prod),
       ],
       verify: (_) {
         expect(repository.logoutCalls, 1);
-        expect(repository.source, ItemsSource.dev);
+        expect(repository.source, ItemsSource.prod);
       },
     );
+
+    for (final source in [ItemsSource.dev, ItemsSource.prod]) {
+      blocTest<ItemsSourceCubit, ItemsSourceState>(
+        'logoutAdmin fora do rascunho (${source.name}) mantém a origem',
+        setUp: () => repository
+          ..source = source
+          ..adminSession = true,
+        build: () => ItemsSourceCubit(repository: repository),
+        act: (cubit) async {
+          await cubit.load();
+          await cubit.logoutAdmin();
+        },
+        expect: () => [loaded(source, admin: true), loaded(source)],
+        verify: (_) {
+          expect(repository.logoutCalls, 1);
+          expect(repository.source, source);
+        },
+      );
+    }
   });
 }
