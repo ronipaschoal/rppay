@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:rppay/core/widgets/demo_notice.dart';
 import 'package:rppay/features/auth/domain/entities/auth_failure.dart';
 import 'package:rppay/features/auth/presentation/cubits/auth_cubit.dart';
 import 'package:rppay/features/auth/presentation/cubits/auth_state.dart';
@@ -52,6 +53,15 @@ void main() {
   }
 
   group('RegisterPage', () {
+    testWidgets('mostra o aviso de demonstração e o link da política', (
+      tester,
+    ) async {
+      await pumpRegister(tester);
+
+      expect(find.text(DemoNotice.defaultMessage), findsOneWidget);
+      expect(find.text('Política de privacidade'), findsOneWidget);
+    });
+
     testWidgets('campos vazios mostram o que falta', (tester) async {
       await pumpRegister(tester);
 

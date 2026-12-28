@@ -21,7 +21,7 @@ void main() {
   });
 
   test('a transação monta título e chave formatada', () {
-    expect(testPix().title, 'Pix enviado');
+    expect(testPix().title, 'Pix (simulado) enviado');
     expect(testPix().formattedPixKey, '529.982.247-25');
     expect(testPix().isIncome, isFalse);
     expect(testDeposit().title, 'Depósito');

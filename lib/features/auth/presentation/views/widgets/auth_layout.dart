@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
 import '../../../../../core/constants/app_colors.dart';
+import '../../../../../core/constants/legal_links.dart';
+import '../../../../../core/utils/external_link.dart';
+import '../../../../../core/widgets/demo_notice.dart';
 
 /// Moldura das telas de login e cadastro: o topo com a marca (o mesmo
 /// degradê da Splash) e o formulário num cartão branco que rola com o
-/// teclado aberto.
+/// teclado aberto. Embaixo, o aviso de app de demonstração e o link da
+/// política de privacidade.
 class AuthLayout extends StatelessWidget {
   final String title;
   final String subtitle;
@@ -68,6 +72,19 @@ class AuthLayout extends StatelessWidget {
                             child,
                           ],
                         ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    const DemoNotice(onDark: true),
+                    TextButton(
+                      style: TextButton.styleFrom(
+                        foregroundColor: Colors.white,
+                      ),
+                      onPressed: () =>
+                          openExternalLink(context, LegalLinks.privacyPolicy),
+                      child: const Text(
+                        'Política de privacidade',
+                        style: TextStyle(decoration: TextDecoration.underline),
                       ),
                     ),
                   ],

@@ -26,6 +26,11 @@ abstract class AuthRepository {
   /// Encerra a sessão na API (falhas ignoradas) e a apaga do aparelho.
   Future<void> logout();
 
+  /// Exclui a conta na API (confirmada com a [password]) e, se der certo,
+  /// apaga a sessão do aparelho. Falhas sobem como `AuthFailure`
+  /// (`wrongPassword` para senha errada; com 401 a sessão também é apagada).
+  Future<void> deleteAccount({required String password});
+
   /// Apaga a sessão do aparelho, sem falar com a API.
   Future<void> clearSession();
 }

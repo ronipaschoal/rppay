@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/widgets/demo_notice.dart';
 import '../../../../core/widgets/custom_button.dart';
 import '../../../account/domain/entities/account_transaction_entity.dart';
 import '../../../account/presentation/cubits/account_cubit.dart';
@@ -104,6 +105,8 @@ class _HomeViewState extends State<HomeView> {
                     showBalance: _showBalance,
                     balanceCents: state.balanceCents,
                   ),
+                  const SizedBox(height: 12),
+                  const DemoNotice(),
                   const SizedBox(height: 20),
 
                   // Ações Rápidas Horizontais

@@ -103,7 +103,7 @@ class _PixTransferViewState extends State<PixTransferView> {
   Widget build(BuildContext context) {
     final available = widget.availableCents;
     return Scaffold(
-      appBar: AppBar(title: const Text('Pix')),
+      appBar: AppBar(title: const Text('Pix (simulado)')),
       body: Form(
         key: _formKey,
         child: ListView(

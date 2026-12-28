@@ -3,6 +3,7 @@ import '../../../../core/constants/app_colors.dart';
 import '../../../../core/utils/date_format.dart';
 import '../../../../core/utils/money.dart';
 import '../../../../core/widgets/custom_button.dart';
+import '../../../../core/widgets/demo_notice.dart';
 import '../../domain/entities/account_transaction_entity.dart';
 
 /// Comprovante de uma transação: aberto depois de um Pix ou depósito e ao
@@ -42,7 +43,7 @@ class ReceiptView extends StatelessWidget {
           ),
           const SizedBox(height: 16),
           Text(
-            isPix ? 'Pix enviado' : 'Depósito realizado',
+            isPix ? 'Pix (simulado) enviado' : 'Depósito realizado',
             textAlign: TextAlign.center,
             style: const TextStyle(
               fontSize: 20,
@@ -95,7 +96,11 @@ class ReceiptView extends StatelessWidget {
               ),
             ),
           ),
-          const SizedBox(height: 32),
+          const SizedBox(height: 16),
+          DemoNotice(
+            message: isPix ? DemoNotice.pixMessage : DemoNotice.defaultMessage,
+          ),
+          const SizedBox(height: 24),
           CustomButton(
             label: 'Concluir',
             onPressed: () => Navigator.of(context).pop(),
